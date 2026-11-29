@@ -23,6 +23,7 @@ import type {
 } from "@/types/test-lifecycle";
 import { EMPTY_EXAMPLES, ExamplesGrid } from "./ExamplesGrid";
 import { useTlCategoryTags } from "@/hooks/useTestLifecycle";
+import { RequirementPicker } from "./RequirementPicker";
 import { ScenarioTagsEditor } from "./ScenarioTagsEditor";
 import { StepsEditor } from "./StepsEditor";
 
@@ -99,8 +100,11 @@ export function ScenarioCard({
   canMoveUp = true,
   canMoveDown = true,
   dragHandleProps,
+  scopeId,
 }: {
   scenario: TlScenario;
+  /** Scope of the feature: when set, requirements of the initiative can be picked as tags. */
+  scopeId?: string;
   readOnly: boolean;
   stale?: boolean;
   onSave: (patch: ScenarioPatch) => Promise<TlScenario | void>;
@@ -375,6 +379,14 @@ export function ScenarioCard({
           suggestions={categoryTags.data ?? []}
           onChange={(extra_tags) => update({ extra_tags }, { save: true })}
         />
+        {scopeId && (
+          <RequirementPicker
+            scopeId={scopeId}
+            value={draft.extra_tags}
+            readOnly={readOnly || stale}
+            onChange={(extra_tags) => update({ extra_tags }, { save: true })}
+          />
+        )}
       </div>
 
       <StepsEditor

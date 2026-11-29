@@ -21,6 +21,7 @@ import {
   Sparkles,
   Users,
   Wallet,
+  Waypoints,
   Workflow,
   type LucideIcon,
 } from "lucide-react";
@@ -68,6 +69,7 @@ export const NAV_SECTIONS: NavSectionConfig[] = [
     items: [
       { href: "/bdd", label: "Gherkin Generator", icon: Sparkles, action: "view:bdd", featureKey: "bdd" },
       { href: "/test-lifecycle", label: "Test Lifecycle", icon: ListChecks, action: "view:test_lifecycle", featureKey: "test_lifecycle" },
+      { href: "/test-lifecycle/tracciabilita", label: "Tracciabilità", icon: Waypoints, action: "view:test_lifecycle", featureKey: "test_lifecycle" },
     ],
   },
   {

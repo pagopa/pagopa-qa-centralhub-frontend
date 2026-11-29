@@ -19,9 +19,10 @@ import {
 import { useCreateTlScope, useTlScopes, useUpdateTlScope } from "@/hooks/useTestLifecycle";
 import { apiErrorBlocked, apiErrorCode, apiErrorMessage } from "@/lib/test-lifecycle";
 import { QaEpicPicker } from "./QaEpicPicker";
-import type { TlScope } from "@/types/test-lifecycle";
+import type { TlReferenceEnv, TlScope } from "@/types/test-lifecycle";
 
 const CODE_PATTERN = /^[A-Za-z][A-Za-z0-9]{1,19}$/;
+const PREFIX_PATTERN = /^[A-Za-z0-9]+-\d+$/;
 const NOT_DELETABLE_HINT = "Ambito con feature pubblicate o PR aperte: non eliminabile";
 
 interface FormState {
@@ -32,10 +33,13 @@ interface FormState {
   owner_team: string;
   jira_qa_epic_key: string;
   jira_component: string;
+  requirement_prefix: string;
+  reference_env: string;
 }
 
 const EMPTY: FormState = {
   code: "", name: "", area: "", repo_folder: "", owner_team: "", jira_qa_epic_key: "", jira_component: "",
+  requirement_prefix: "", reference_env: "",
 };
 
 const EPIC_ERRORS = new Set(["jira_not_an_epic", "jira_issue_not_found"]);
@@ -49,6 +53,8 @@ function toForm(scope: TlScope): FormState {
     owner_team: scope.owner_team ?? "",
     jira_qa_epic_key: scope.jira_qa_epic_key ?? "",
     jira_component: scope.jira_component ?? "",
+    requirement_prefix: scope.requirement_prefix ?? "",
+    reference_env: scope.reference_env ?? "",
   };
 }
 
@@ -79,7 +85,8 @@ export function ScopeManagerDialog({
   const isPending = mutation.isPending;
   const hasFeatures = editing !== null && editing !== "new" && editing.feature_count > 0;
   const codeValid = CODE_PATTERN.test(form.code.trim());
-  const canSubmit = !!form.name.trim() && codeValid && !isPending;
+  const prefixValid = !form.requirement_prefix.trim() || PREFIX_PATTERN.test(form.requirement_prefix.trim());
+  const canSubmit = !!form.name.trim() && codeValid && prefixValid && !isPending;
   const blocked = apiErrorBlocked(mutation.error);
 
   const startEdit = (target: TlScope | "new") => {
@@ -104,6 +111,8 @@ export function ScopeManagerDialog({
       owner_team: nullable(form.owner_team),
       jira_qa_epic_key: nullable(form.jira_qa_epic_key)?.toUpperCase() ?? null,
       jira_component: nullable(form.jira_component),
+      requirement_prefix: nullable(form.requirement_prefix),
+      reference_env: (form.reference_env || null) as TlReferenceEnv | null,
     };
     if (editing === "new") {
       createScope.mutate({ code: form.code.trim(), ...common }, done);
@@ -221,6 +230,36 @@ export function ScopeManagerDialog({
             <label className="flex flex-col gap-1 font-mono text-[11px] uppercase text-text-muted">
               Componente Jira
               <input className={INPUT_CLASS} value={form.jira_component} onChange={set("jira_component")} placeholder="Es. FDR" />
+            </label>
+            <div className="flex flex-col gap-1 font-mono text-[11px] uppercase text-text-muted">
+              <label htmlFor="tl-scope-prefix">Prefisso requisiti</label>
+              <input
+                id="tl-scope-prefix"
+                className={INPUT_CLASS}
+                value={form.requirement_prefix}
+                onChange={set("requirement_prefix")}
+                placeholder="Es. PFM-1"
+              />
+              {!prefixValid && (
+                <span className="text-danger normal-case font-sans">Formato non valido (es. PFM-1)</span>
+              )}
+              <span className="normal-case font-sans text-[12px] text-text-dim">
+                Rende l&apos;ambito un&apos;iniziativa nella Tracciabilità: gli ID dei requisiti iniziano con
+                questo prefisso.
+              </span>
+            </div>
+            <label className="flex flex-col gap-1 font-mono text-[11px] uppercase text-text-muted">
+              Ambiente di riferimento
+              <select
+                className={INPUT_CLASS}
+                value={form.reference_env}
+                onChange={(e) => setForm((prev) => ({ ...prev, reference_env: e.target.value }))}
+              >
+                <option value="">Automatico</option>
+                <option value="DEV">DEV</option>
+                <option value="UAT">UAT</option>
+                <option value="PROD">PROD</option>
+              </select>
             </label>
             {errorText && (
               <p role="alert" className="text-danger text-[13px]">{errorText}</p>

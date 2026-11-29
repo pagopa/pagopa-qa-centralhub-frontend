@@ -162,4 +162,60 @@ describe("ScopeManagerDialog", () => {
     expect(screen.getByText("Modifica ambito Vuoto")).toBeInTheDocument();
     expect(screen.getByLabelText("Nome")).toHaveValue("Senza feature");
   });
+
+  it("blocks saving a requirement prefix with a wrong format", async () => {
+    render(<ScopeManagerDialog open onOpenChange={() => {}} />);
+    await userEvent.click(screen.getByRole("button", { name: "Modifica ambito Vuoto" }));
+    await userEvent.type(screen.getByLabelText("Prefisso requisiti"), "PFM");
+    expect(screen.getByText("Formato non valido (es. PFM-1)")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Salva" })).toBeDisabled();
+  });
+
+  it("sends the requirement prefix and the reference environment", async () => {
+    render(<ScopeManagerDialog open onOpenChange={() => {}} />);
+    await userEvent.click(screen.getByRole("button", { name: "Modifica ambito Vuoto" }));
+    await userEvent.type(screen.getByLabelText("Prefisso requisiti"), "PFM-1");
+    await userEvent.selectOptions(screen.getByLabelText("Ambiente di riferimento"), "PROD");
+    await userEvent.click(screen.getByRole("button", { name: "Salva" }));
+    expect(mocks.update).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "s2", requirement_prefix: "PFM-1", reference_env: "PROD" }),
+      expect.anything(),
+    );
+  });
+
+  it("clears the prefix and goes back to the automatic environment", async () => {
+    render(
+      <ScopeManagerDialog
+        open
+        onOpenChange={() => {}}
+        initialEditScope={{ ...SCOPES[1], requirement_prefix: "PFM-1", reference_env: "UAT" }}
+      />,
+    );
+    expect(screen.getByLabelText("Prefisso requisiti")).toHaveValue("PFM-1");
+    await userEvent.clear(screen.getByLabelText("Prefisso requisiti"));
+    await userEvent.selectOptions(screen.getByLabelText("Ambiente di riferimento"), "");
+    await userEvent.click(screen.getByRole("button", { name: "Salva" }));
+    expect(mocks.update).toHaveBeenCalledWith(
+      expect.objectContaining({ requirement_prefix: null, reference_env: null }),
+      expect.anything(),
+    );
+  });
+
+  it("shows the message of a prefix that cannot change", async () => {
+    mocks.updateError = new ApiError(409, {
+      detail: {
+        code: "scope_prefix_frozen",
+        message: "Il prefisso non si può cambiare: l'ambito ha già dei requisiti",
+      },
+    });
+    render(
+      <ScopeManagerDialog
+        open
+        onOpenChange={() => {}}
+        initialEditScope={{ ...SCOPES[1], requirement_prefix: "PFM-1" }}
+      />,
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent("l'ambito ha già dei requisiti");
+  });
 });
+

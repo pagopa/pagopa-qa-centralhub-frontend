@@ -17,7 +17,7 @@ describe("NAV_SECTIONS", () => {
 
   it("puts EA Map alone in architecture", () => {
     expect(labels("architecture")).toEqual(["EA Map"]);
-    expect(labels("design")).toEqual(["Gherkin Generator", "Test Lifecycle"]);
+    expect(labels("design")).toEqual(["Gherkin Generator", "Test Lifecycle", "Tracciabilità"]);
   });
 
   it("keeps sapere and admin separate", () => {
