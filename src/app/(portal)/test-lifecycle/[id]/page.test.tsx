@@ -43,6 +43,7 @@ vi.mock("@/hooks/usePermissions", () => ({ usePermissions: () => ({ can: () => t
 vi.mock("@/hooks/useUsers", () => ({ useUsers: () => ({ data: { items: [] } }) }));
 vi.mock("@/hooks/useTestLifecycle", () => ({
   useTlCategoryTags: () => ({ data: undefined }),
+  useTlRequirements: () => ({ data: undefined }),
   useTlTagCleanup: () => ({ data: undefined }),
   useTlScopes: () => ({ data: [{ id: "s1", code: "FdR3", name: "Fondo" }, { id: "s2", code: "WISP", name: "Dismissione WISP" }] }),
   useMoveTlFeatures: () => ({ mutateAsync: vi.fn(), isPending: false }),

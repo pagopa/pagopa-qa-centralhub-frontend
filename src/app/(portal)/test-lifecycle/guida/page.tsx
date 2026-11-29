@@ -56,6 +56,7 @@ const TABS = [
   { value: "git", label: "Git" },
   { value: "jira", label: "Jira" },
   { value: "nrt", label: "NRT" },
+  { value: "tracciabilita", label: "Tracciabilità" },
   { value: "migrazione", label: "Migrazione" },
   { value: "faq", label: "Domande frequenti" },
 ] as const;
@@ -326,6 +327,44 @@ function NrtTab() {
   );
 }
 
+function TraceabilityTab() {
+  return (
+    <>
+      <Section title="Tracciabilità dei requisiti">
+        <p>
+          La sezione <strong>Tracciabilità</strong> collega i requisiti di business (BRD) e di software (SRS) di
+          un&apos;iniziativa agli scenari di test e ai loro esiti. Un&apos;<strong>iniziativa</strong> è un ambito a cui
+          hai dato un <strong>prefisso requisiti</strong> (per esempio <Code>PFM-1</Code>) da &quot;Gestisci
+          ambiti&quot;.
+        </p>
+        <Steps
+          items={[
+            <>Collega i documenti Confluence da <strong>Documenti</strong> e importali: il BRD è uno solo, gli SRS possono essere più di uno. Senza documento puoi creare i requisiti a mano da <strong>Nuovo requisito</strong>.</>,
+            <>Gli ID hanno la forma <Code>PFM-1_BRD_03</Code> e <Code>PFM-1_SRS_05</Code>; sono anche i tag degli scenari.</>,
+            <>Nell&apos;editor di uno scenario scegli il requisito da <strong>Aggiungi requisito</strong>: nel file finisce come tag, per esempio <Code>@PFM-1_BRD_03</Code>. Se esiste l&apos;SRS, usa il suo tag: l&apos;hub risale al BRD tramite i collegamenti SRS → BRD.</>,
+            <>Quando il documento cambia premi <strong>Sincronizza</strong>: vedi i requisiti aggiunti, modificati e non più presenti. Quelli rimossi restano, segnati &quot;Non presente nel documento&quot;.</>,
+          ]}
+        />
+        <p>
+          L&apos;SRS non ha una colonna con il BRD: i collegamenti si fanno nell&apos;hub, e l&apos;importazione ne
+          suggerisce alcuni quando un SRS cita un BRD nel testo. Nulla viene collegato senza la tua conferma.
+        </p>
+      </Section>
+      <Section title="Come si calcolano copertura e percentuale">
+        <ul className="list-disc pl-5 flex flex-col gap-1">
+          <li><strong>Coperto</strong>: c&apos;è uno scenario <Code>@runnable</Code> con il tag del requisito, in una feature implementata e con il tag già <strong>pubblicato</strong> su Git.</li>
+          <li><strong>Pianificato</strong>: il tag c&apos;è solo nella bozza o la feature non è ancora implementata. Una modifica fatta nell&apos;hub non conta come coperta finché non è su Git.</li>
+          <li><strong>Copertura non valida</strong>: gli scenari con il tag sono tutti <Code>@skip</Code>, <Code>@broken</Code> o solo <Code>@flaky</Code>.</li>
+          <li>Un BRD con SRS è coperto se lo sono tutti i suoi SRS (esclusi quelli segnati come non testabili) oppure se ha uno scenario diretto.</li>
+          <li>La <strong>percentuale</strong> è gli scenari superati sul totale di quelli eseguibili, nell&apos;ultima run dell&apos;ambiente scelto. Uno scenario <strong>non eseguito</strong> abbassa la percentuale: il verde richiede che ogni scenario sia passato. Anche i test fuori dall&apos;hub con il tag del requisito vengono contati.</li>
+          <li>La <strong>prontezza</strong> è la quota di requisiti MUST coperti e superati.</li>
+          <li>Il <strong>Radar</strong> elenca tag senza requisito (di solito refusi), requisiti senza test, coperture non valide e requisiti cambiati o spariti dal documento.</li>
+        </ul>
+      </Section>
+    </>
+  );
+}
+
 function MigrationTab() {
   return (
     <>
@@ -416,6 +455,7 @@ const CONTENT: Record<TabValue, () => ReactNode> = {
   git: GitTab,
   jira: JiraTab,
   nrt: NrtTab,
+  tracciabilita: TraceabilityTab,
   migrazione: MigrationTab,
   faq: Faq,
 };

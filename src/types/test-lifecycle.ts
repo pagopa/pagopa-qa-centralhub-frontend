@@ -46,6 +46,10 @@ export interface TlScope {
   running_count: number;
   jira_qa_epic_key: string | null;
   jira_component: string | null;
+  /** Prefix of the requirement ids of the initiative (`PFM-1`); set = the scope is an initiative. */
+  requirement_prefix?: string | null;
+  /** Environment of the traceability results; null = the highest with results. */
+  reference_env?: TlReferenceEnv | null;
   nrt_pass_rate?: number | null;
   /** False when a feature of the scope is published on Git or has an open PR. */
   deletable: boolean;
@@ -61,6 +65,8 @@ export interface TlScopeCreate {
   owner_team?: string | null;
   jira_qa_epic_key?: string | null;
   jira_component?: string | null;
+  requirement_prefix?: string | null;
+  reference_env?: TlReferenceEnv | null;
 }
 
 export interface TlScopeUpdate {
@@ -71,6 +77,8 @@ export interface TlScopeUpdate {
   owner_team?: string | null;
   jira_qa_epic_key?: string | null;
   jira_component?: string | null;
+  requirement_prefix?: string | null;
+  reference_env?: TlReferenceEnv | null;
 }
 
 export interface TlExamples {
@@ -719,4 +727,188 @@ export interface TlMoveResult {
   moved: TlMoveItem[];
   skipped: string[];
   alignment_error: string | null;
+}
+
+
+// ── Requirements traceability ─────────────────────────────────────────────────
+
+export type TlReferenceEnv = "DEV" | "UAT" | "PROD";
+export type TlRequirementKind = "brd" | "srs";
+export type TlImportance = "must" | "should" | "could" | "wont";
+export type TlCoverageState = "none" | "planned" | "hollow" | "covered";
+export type TlResultState = "green" | "amber" | "red" | "grey";
+export type TlDocState = "in_sync" | "changed" | "missing_in_document";
+
+export interface TlTraceScenario {
+  scenario_id: string;
+  scenario_tag: string;
+  title: string;
+  feature_id: string;
+  feature_code: string;
+  feature_title: string;
+  feature_status: string;
+  test_type: string | null;
+  status_tag: "runnable" | "skip" | "broken" | "none";
+  flaky: boolean;
+  published: boolean;
+  /** Last result in the selected environment; null = not run. */
+  result: "PASSED" | "FAILED" | "BROKEN" | null;
+  run_id: string | null;
+  run_at: string | null;
+  allure_url: string | null;
+  /** Code of the SRS the scenario is tagged with (rows of a BRD only). */
+  via_srs: string | null;
+}
+
+export interface TlTraceExternal {
+  name: string | null;
+  status: string;
+  run_id: string | null;
+  run_at: string | null;
+  allure_url: string | null;
+}
+
+export interface TlTraceResult {
+  state: TlResultState;
+  satisfaction: number | null;
+  passed: number;
+  total: number;
+  external: TlTraceExternal[];
+}
+
+export interface TlTraceRequirement {
+  id: string;
+  scope_id: string;
+  document_id: string | null;
+  kind: TlRequirementKind;
+  code: string;
+  doc_ref: string | null;
+  title: string;
+  description: string;
+  notes: string;
+  importance: TlImportance;
+  req_type: "F" | "NF" | null;
+  jira_issue: string | null;
+  origin: "document" | "manual";
+  doc_state: TlDocState | null;
+  testable: boolean;
+  waiver_reason: string | null;
+  review_needed: boolean;
+  nonstandard_code: boolean;
+  brd_ids: string[];
+  srs_ids: string[];
+  brd_codes: string[];
+  srs_codes: string[];
+  coverage: TlCoverageState;
+  test_types: string[];
+  scenarios: TlTraceScenario[];
+  result: TlTraceResult;
+  srs_covered: number | null;
+  srs_total: number | null;
+}
+
+export interface TlRadarFinding {
+  kind: string;
+  code: string;
+  requirement_id: string | null;
+  message: string;
+}
+
+export interface TlImportanceCount {
+  total: number;
+  covered_green: number;
+}
+
+export interface TlTraceCard {
+  scope_id: string;
+  code: string;
+  name: string;
+  prefix: string;
+  brd_count: number;
+  srs_count: number;
+  /** Share of MUST requirements covered and green; null when there are none. */
+  readiness: number | null;
+  by_importance: Record<TlImportance, TlImportanceCount>;
+  test_types: Record<string, number>;
+  radar_count: number;
+  unacknowledged_sync: boolean;
+  env: string | null;
+}
+
+export interface TlRequirementDocument {
+  id: string;
+  scope_id: string;
+  kind: "brd" | "srs";
+  url: string;
+  confluence_page_id: string | null;
+  title: string | null;
+  doc_version: number | null;
+  last_synced_at: string | null;
+  last_synced_by: string | null;
+  requirement_count: number;
+}
+
+export interface TlSyncChange {
+  code: string;
+  before: Record<string, unknown>;
+  after: Record<string, unknown>;
+}
+
+export interface TlRequirementSyncInfo {
+  id: string;
+  scope_id: string;
+  document_id: string | null;
+  actor: string;
+  created_at: string;
+  acknowledged_at: string | null;
+  diff: { added: string[]; changed: TlSyncChange[]; removed: string[] };
+  warnings: string[];
+}
+
+export interface TlTraceDetail extends TlTraceCard {
+  environments_available: string[];
+  documents: TlRequirementDocument[];
+  last_sync: TlRequirementSyncInfo | null;
+  requirements: TlTraceRequirement[];
+  radar: TlRadarFinding[];
+}
+
+export interface TlLinkSuggestion {
+  srs_id: string;
+  srs_code: string;
+  brd_id: string;
+  brd_code: string;
+}
+
+export interface TlRequirementCreate {
+  kind: TlRequirementKind;
+  code: string;
+  title: string;
+  description?: string;
+  notes?: string;
+  importance: TlImportance;
+  req_type?: "F" | "NF" | null;
+  jira_issue?: string | null;
+}
+
+export interface TlRequirementUpdate {
+  code?: string;
+  title?: string;
+  description?: string;
+  notes?: string;
+  importance?: TlImportance;
+  req_type?: "F" | "NF" | null;
+  jira_issue?: string | null;
+}
+
+/** A requirement as listed for a scope (no coverage or results). */
+export interface TlRequirement {
+  id: string;
+  scope_id: string;
+  kind: TlRequirementKind;
+  code: string;
+  title: string;
+  importance: TlImportance;
+  origin: "document" | "manual";
+  testable: boolean;
 }

@@ -187,6 +187,7 @@ function FeatureDetail({ feature, refetch }: { feature: TlFeatureDetail; refetch
         <ScenariosTab
           key={`${revision.id}-${reloadKey}`}
           featureId={feature.id}
+          scopeId={feature.scope_id}
           onImported={() => void reload()}
           revision={revision}
           editable={editable}
@@ -339,6 +340,7 @@ function FeatureDetail({ feature, refetch }: { feature: TlFeatureDetail; refetch
 
 function ScenariosTab({
   featureId,
+  scopeId,
   onImported,
   revision,
   editable,
@@ -347,6 +349,7 @@ function ScenariosTab({
   onComment,
 }: {
   featureId: string;
+  scopeId: string;
   onImported: () => void;
   revision: TlRevision;
   editable: boolean;
@@ -493,6 +496,7 @@ function ScenariosTab({
             >
               <ScenarioCard
                 scenario={s}
+                scopeId={scopeId}
                 readOnly={!editable}
                 stale={writer.stale}
                 onSave={(patch) => writer.updateScenario(s.id, patch)}

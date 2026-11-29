@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 import Page from "./page";
 
-const TABS = ["Panoramica", "Progettazione", "Git", "Jira", "NRT", "Migrazione", "Domande frequenti"];
+const TABS = ["Panoramica", "Progettazione", "Git", "Jira", "NRT", "Tracciabilità", "Migrazione", "Domande frequenti"];
 
 const SECTIONS: [string, string[]][] = [
   ["Panoramica", ["Il processo in breve", "Chi fa cosa"]],
@@ -11,6 +11,7 @@ const SECTIONS: [string, string[]][] = [
   ["Git", ["4. PR e merge su GitHub", "5. Modifiche fatte direttamente su Git", "6. Riaprire e riallineare", "Anomalie"]],
   ["Jira", ["Jira"]],
   ["NRT", ["Come una feature si collega agli NRT"]],
+  ["Tracciabilità", ["Tracciabilità dei requisiti", "Come si calcolano copertura e percentuale"]],
   ["Migrazione", ["Migrazione da Confluence", "Il pannello \"Tag trovati nei feature file\""]],
   ["Domande frequenti", ["Domande frequenti"]],
 ];
@@ -107,5 +108,18 @@ describe("test lifecycle guide", () => {
     expect(screen.getAllByRole("link", { name: /Test Lifecycle/ })[0]).toHaveAttribute("href", "/test-lifecycle");
     await userEvent.click(screen.getByRole("tab", { name: "Git" }));
     expect(screen.getByRole("link", { name: "pagina Anomalie" })).toHaveAttribute("href", "/test-lifecycle/anomalie");
+  });
+
+  it("explains the requirement tag, the coverage rules and the sync", async () => {
+    render(<Page />);
+    await userEvent.click(screen.getByRole("tab", { name: "Tracciabilità" }));
+    const overview = screen.getByRole("heading", { level: 2, name: "Tracciabilità dei requisiti" }).closest("section") ?? document.body;
+    expect(overview).toHaveTextContent("@PFM-1_BRD_03");
+    expect(overview).toHaveTextContent(/prefisso requisiti/i);
+    const rules = screen.getByRole("heading", { level: 2, name: "Come si calcolano copertura e percentuale" }).closest("section") ?? document.body;
+    expect(rules).toHaveTextContent(/@skip/);
+    expect(rules).toHaveTextContent(/non eseguit/i);
+    expect(rules).toHaveTextContent(/pubblicat/i);
+    expect(document.body).toHaveTextContent(/Sincronizza/);
   });
 });
