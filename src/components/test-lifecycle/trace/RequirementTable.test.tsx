@@ -121,4 +121,24 @@ describe("RequirementTable", () => {
     expect(row).toHaveAttribute("aria-expanded", "true");
     expect(screen.getByLabelText("Cerca")).toHaveValue("");
   });
+
+  it("names the scope of each scenario when the initiative spans several scopes", async () => {
+    const scenario = {
+      scenario_id: "sc1", scenario_tag: "@E2E_001_01", title: "Pagamento e2e", feature_id: "f2",
+      feature_code: "FEAT_001_E2E", feature_title: "Pagamento", feature_status: "implemented",
+      test_type: "e2e", status_tag: "runnable" as const, flaky: false, published: true,
+      result: "PASSED" as const, run_id: null, run_at: null, allure_url: null, via_srs: null,
+      scope_code: "POSE2E",
+    };
+    const { rerender } = render(
+      <RequirementTable requirements={[requirement({ scenarios: [scenario] })]} kind="brd" canEdit={false} />,
+    );
+    await userEvent.click(screen.getByRole("button", { name: /PFM-1_BRD_01/ }));
+    expect(screen.queryByText("POSE2E")).toBeNull();
+    rerender(
+      <RequirementTable requirements={[requirement({ scenarios: [scenario] })]} kind="brd" canEdit={false} showScope />,
+    );
+    expect(screen.getByText("POSE2E")).toBeInTheDocument();
+  });
 });
+

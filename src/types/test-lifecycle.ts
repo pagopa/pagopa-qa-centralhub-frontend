@@ -50,6 +50,8 @@ export interface TlScope {
   requirement_prefix?: string | null;
   /** Environment of the traceability results; null = the highest with results. */
   reference_env?: TlReferenceEnv | null;
+  /** This scope contributes its scenarios to the traceability of that initiative (a scope with a prefix). */
+  requirement_scope_id?: string | null;
   nrt_pass_rate?: number | null;
   /** False when a feature of the scope is published on Git or has an open PR. */
   deletable: boolean;
@@ -67,6 +69,7 @@ export interface TlScopeCreate {
   jira_component?: string | null;
   requirement_prefix?: string | null;
   reference_env?: TlReferenceEnv | null;
+  requirement_scope_id?: string | null;
 }
 
 export interface TlScopeUpdate {
@@ -79,6 +82,7 @@ export interface TlScopeUpdate {
   jira_component?: string | null;
   requirement_prefix?: string | null;
   reference_env?: TlReferenceEnv | null;
+  requirement_scope_id?: string | null;
 }
 
 export interface TlExamples {
@@ -758,6 +762,8 @@ export interface TlTraceScenario {
   allure_url: string | null;
   /** Code of the SRS the scenario is tagged with (rows of a BRD only). */
   via_srs: string | null;
+  /** The scope holding the scenario (an initiative can include the scenarios of other scopes). */
+  scope_code?: string | null;
 }
 
 export interface TlTraceExternal {
@@ -865,7 +871,15 @@ export interface TlRequirementSyncInfo {
   warnings: string[];
 }
 
+export interface TlContributingScope {
+  id: string;
+  code: string;
+  name: string;
+}
+
 export interface TlTraceDetail extends TlTraceCard {
+  /** Scopes whose scenarios count for this initiative besides its own. */
+  contributing_scopes?: TlContributingScope[];
   environments_available: string[];
   documents: TlRequirementDocument[];
   last_sync: TlRequirementSyncInfo | null;

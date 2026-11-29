@@ -35,12 +35,15 @@ export function RequirementRow({
   requirement: r,
   expanded,
   canEdit,
+  showScope = false,
   onToggle,
   onEdit,
 }: {
   requirement: TlTraceRequirement;
   expanded: boolean;
   canEdit: boolean;
+  /** Names the scope of each scenario: shown when the initiative includes the scenarios of other scopes. */
+  showScope?: boolean;
   onToggle: () => void;
   onEdit?: (requirement: TlTraceRequirement) => void;
 }) {
@@ -94,6 +97,7 @@ export function RequirementRow({
                   <Link href={`/test-lifecycle/${s.feature_id}`} className="font-mono underline">
                     {s.feature_code}
                   </Link>
+                  {showScope && s.scope_code && <Badge>{s.scope_code}</Badge>}
                   {s.status_tag !== "runnable" && <Badge tone="warning">{s.status_tag}</Badge>}
                   {!s.published && <Badge tone="info">Non ancora su Git</Badge>}
                   {s.via_srs && <Badge>{`via ${s.via_srs}`}</Badge>}

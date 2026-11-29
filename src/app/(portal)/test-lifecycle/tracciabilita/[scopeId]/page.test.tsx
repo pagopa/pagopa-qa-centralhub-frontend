@@ -159,4 +159,20 @@ describe("traceability detail page", () => {
     expect(screen.queryByRole("button", { name: "Documenti" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Nuovo requisito" })).toBeNull();
   });
+
+  it("says which other scopes contribute their scenarios", () => {
+    mocks.state = {
+      data: { ...DETAIL, contributing_scopes: [{ id: "s2", code: "POSE2E", name: "POS e2e" }] },
+      isLoading: false,
+      isError: false,
+    };
+    render(<Page />);
+    expect(screen.getByText(/Include gli scenari di/)).toHaveTextContent("POS e2e");
+  });
+
+  it("says nothing about other scopes when there are none", () => {
+    render(<Page />);
+    expect(screen.queryByText(/Include gli scenari di/)).toBeNull();
+  });
 });
+

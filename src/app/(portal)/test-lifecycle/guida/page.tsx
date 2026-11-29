@@ -346,6 +346,12 @@ function TraceabilityTab() {
           ]}
         />
         <p>
+          Se i test dello stesso prodotto stanno in più ambiti (per esempio uno per gli integration e uno per gli
+          e2e), il prefisso va su <strong>un solo</strong> ambito, l&apos;iniziativa. Negli altri imposta
+          <strong> Iniziativa di tracciabilità</strong> da &quot;Gestisci ambiti&quot;: i loro scenari contano per i
+          requisiti dell&apos;iniziativa e il tipo di test (API, Integration, E2E) viene dalla feature che li contiene.
+        </p>
+        <p>
           L&apos;SRS non ha una colonna con il BRD: i collegamenti si fanno nell&apos;hub, e l&apos;importazione ne
           suggerisce alcuni quando un SRS cita un BRD nel testo. Nulla viene collegato senza la tua conferma.
         </p>

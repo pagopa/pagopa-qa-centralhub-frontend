@@ -122,4 +122,13 @@ describe("test lifecycle guide", () => {
     expect(rules).toHaveTextContent(/pubblicat/i);
     expect(document.body).toHaveTextContent(/Sincronizza/);
   });
+
+  it("explains how another scope (for example the e2e one) contributes to an initiative", async () => {
+    render(<Page />);
+    await userEvent.click(screen.getByRole("tab", { name: "Tracciabilità" }));
+    const overview = screen.getByRole("heading", { level: 2, name: "Tracciabilità dei requisiti" }).closest("section") ?? document.body;
+    expect(overview).toHaveTextContent("Iniziativa di tracciabilità");
+    expect(overview).toHaveTextContent(/e2e/i);
+  });
 });
+
