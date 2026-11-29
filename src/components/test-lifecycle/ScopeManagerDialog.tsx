@@ -35,11 +35,12 @@ interface FormState {
   jira_component: string;
   requirement_prefix: string;
   reference_env: string;
+  requirement_scope_id: string;
 }
 
 const EMPTY: FormState = {
   code: "", name: "", area: "", repo_folder: "", owner_team: "", jira_qa_epic_key: "", jira_component: "",
-  requirement_prefix: "", reference_env: "",
+  requirement_prefix: "", reference_env: "", requirement_scope_id: "",
 };
 
 const EPIC_ERRORS = new Set(["jira_not_an_epic", "jira_issue_not_found"]);
@@ -55,6 +56,7 @@ function toForm(scope: TlScope): FormState {
     jira_component: scope.jira_component ?? "",
     requirement_prefix: scope.requirement_prefix ?? "",
     reference_env: scope.reference_env ?? "",
+    requirement_scope_id: scope.requirement_scope_id ?? "",
   };
 }
 
@@ -113,6 +115,8 @@ export function ScopeManagerDialog({
       jira_component: nullable(form.jira_component),
       requirement_prefix: nullable(form.requirement_prefix),
       reference_env: (form.reference_env || null) as TlReferenceEnv | null,
+      // a scope is an initiative (it has a prefix) or points to one, never both
+      requirement_scope_id: form.requirement_prefix.trim() ? null : form.requirement_scope_id || null,
     };
     if (editing === "new") {
       createScope.mutate({ code: form.code.trim(), ...common }, done);
@@ -239,6 +243,7 @@ export function ScopeManagerDialog({
                 value={form.requirement_prefix}
                 onChange={set("requirement_prefix")}
                 placeholder="Es. PFM-1"
+                disabled={form.requirement_scope_id !== ""}
               />
               {!prefixValid && (
                 <span className="text-danger normal-case font-sans">Formato non valido (es. PFM-1)</span>
@@ -246,6 +251,29 @@ export function ScopeManagerDialog({
               <span className="normal-case font-sans text-[12px] text-text-dim">
                 Rende l&apos;ambito un&apos;iniziativa nella Tracciabilità: gli ID dei requisiti iniziano con
                 questo prefisso.
+              </span>
+            </div>
+            <div className="flex flex-col gap-1 font-mono text-[11px] uppercase text-text-muted">
+              <label htmlFor="tl-scope-initiative">Iniziativa di tracciabilità</label>
+              <select
+                id="tl-scope-initiative"
+                className={INPUT_CLASS}
+                value={form.requirement_scope_id}
+                disabled={form.requirement_prefix.trim() !== ""}
+                onChange={(e) => setForm((prev) => ({ ...prev, requirement_scope_id: e.target.value }))}
+              >
+                <option value="">Nessuna</option>
+                {(scopes ?? [])
+                  .filter((s) => s.requirement_prefix && (editing === "new" || s.id !== editing?.id))
+                  .map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {`${s.name} (${s.requirement_prefix})`}
+                    </option>
+                  ))}
+              </select>
+              <span className="normal-case font-sans text-[12px] text-text-dim">
+                Gli scenari di questo ambito contano per i requisiti di quell&apos;iniziativa (ad esempio i test e2e
+                dello stesso prodotto). Un ambito è un&apos;iniziativa o punta a una, non entrambe.
               </span>
             </div>
             <label className="flex flex-col gap-1 font-mono text-[11px] uppercase text-text-muted">

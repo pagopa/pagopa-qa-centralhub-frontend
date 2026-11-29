@@ -16,6 +16,12 @@ const SCOPES: TlScope[] = [
   },
 ];
 
+const INITIATIVE: TlScope = {
+  id: "s9", code: "POS", name: "POS", area: null, repo_folder: null, owner_team: null,
+  next_feature_number: 1, created_at: "", updated_at: "", feature_count: 0, status_counts: {}, running_count: 0, jira_qa_epic_key: null, jira_component: null, deletable: true,
+  requirement_prefix: "PFM-1",
+};
+
 const mocks = vi.hoisted(() => ({
   create: vi.fn(),
   update: vi.fn(),
@@ -25,7 +31,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@/hooks/useTestLifecycle", () => ({
-  useTlScopes: () => ({ data: SCOPES, isLoading: false }),
+  useTlScopes: () => ({ data: [...SCOPES, INITIATIVE], isLoading: false }),
   useCreateTlScope: () => ({ mutate: mocks.create, reset: vi.fn(), isPending: false, error: null }),
   useUpdateTlScope: () => ({ mutate: mocks.update, reset: vi.fn(), isPending: false, error: mocks.updateError }),
   useCreateTlScopeEpic: () => ({ mutateAsync: mocks.createEpic, isPending: false }),
@@ -216,6 +222,62 @@ describe("ScopeManagerDialog", () => {
       />,
     );
     expect(screen.getByRole("alert")).toHaveTextContent("l'ambito ha già dei requisiti");
+  });
+
+  it("offers only initiatives as the traceability target and not the scope itself", async () => {
+    render(<ScopeManagerDialog open onOpenChange={() => {}} />);
+    await userEvent.click(screen.getByRole("button", { name: "Modifica ambito Vuoto" }));
+    const select = screen.getByLabelText("Iniziativa di tracciabilità");
+    const options = Array.from(select.querySelectorAll("option")).map((o) => o.textContent);
+    expect(options).toEqual(["Nessuna", "POS (PFM-1)"]);
+  });
+
+  it("links a scope to an initiative and sends no prefix of its own", async () => {
+    render(<ScopeManagerDialog open onOpenChange={() => {}} />);
+    await userEvent.click(screen.getByRole("button", { name: "Modifica ambito Vuoto" }));
+    await userEvent.selectOptions(screen.getByLabelText("Iniziativa di tracciabilità"), "s9");
+    await userEvent.click(screen.getByRole("button", { name: "Salva" }));
+    expect(mocks.update).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "s2", requirement_scope_id: "s9", requirement_prefix: null }),
+      expect.anything(),
+    );
+  });
+
+  it("shows the current link and clears it", async () => {
+    render(
+      <ScopeManagerDialog
+        open
+        onOpenChange={() => {}}
+        initialEditScope={{ ...SCOPES[1], requirement_scope_id: "s9" }}
+      />,
+    );
+    const select = screen.getByLabelText("Iniziativa di tracciabilità");
+    expect(select).toHaveValue("s9");
+    await userEvent.selectOptions(select, "");
+    await userEvent.click(screen.getByRole("button", { name: "Salva" }));
+    expect(mocks.update).toHaveBeenCalledWith(
+      expect.objectContaining({ requirement_scope_id: null }),
+      expect.anything(),
+    );
+  });
+
+  it("cannot point to an initiative while the scope has a prefix of its own", async () => {
+    render(<ScopeManagerDialog open onOpenChange={() => {}} />);
+    await userEvent.click(screen.getByRole("button", { name: "Modifica ambito Vuoto" }));
+    await userEvent.type(screen.getByLabelText("Prefisso requisiti"), "PFM-2");
+    expect(screen.getByLabelText("Iniziativa di tracciabilità")).toBeDisabled();
+    await userEvent.click(screen.getByRole("button", { name: "Salva" }));
+    expect(mocks.update).toHaveBeenCalledWith(
+      expect.objectContaining({ requirement_prefix: "PFM-2", requirement_scope_id: null }),
+      expect.anything(),
+    );
+  });
+
+  it("does not offer a prefix to a scope that points to an initiative", async () => {
+    render(<ScopeManagerDialog open onOpenChange={() => {}} />);
+    await userEvent.click(screen.getByRole("button", { name: "Modifica ambito Vuoto" }));
+    await userEvent.selectOptions(screen.getByLabelText("Iniziativa di tracciabilità"), "s9");
+    expect(screen.getByLabelText("Prefisso requisiti")).toBeDisabled();
   });
 });
 

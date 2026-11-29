@@ -45,6 +45,7 @@ export default function TraceabilityDetailPage() {
   if (isLoading || !detail) return <p className="text-text-muted text-[13px]">Caricamento…</p>;
 
   const shownEnv = env ?? detail.env;
+  const contributing = detail.contributing_scopes ?? [];
   const brds = detail.requirements.filter((r) => r.kind === "brd");
   const srs = detail.requirements.filter((r) => r.kind === "srs");
 
@@ -81,6 +82,11 @@ export default function TraceabilityDetailPage() {
           </Link>
           <h1 className="text-xl font-semibold text-text">{detail.name}</h1>
           <span className="font-mono text-[12px] text-text-dim">{detail.prefix}</span>
+          {contributing.length > 0 && (
+            <span className="text-[12px] text-text-muted">
+              {`Include gli scenari di: ${contributing.map((c) => c.name).join(", ")}`}
+            </span>
+          )}
         </div>
         <div className="flex flex-wrap items-end gap-2">
           <label className="flex flex-col gap-1 text-[12px] text-text-dim">
@@ -161,10 +167,10 @@ export default function TraceabilityDetailPage() {
           <TabsTrigger value="radar">{`Radar (${detail.radar.length})`}</TabsTrigger>
         </TabsList>
         <TabsContent value="brd">
-          <RequirementTable requirements={brds} kind="brd" canEdit={canEdit} onEdit={setForm} focus={focus} />
+          <RequirementTable requirements={brds} kind="brd" canEdit={canEdit} onEdit={setForm} focus={focus} showScope={contributing.length > 0} />
         </TabsContent>
         <TabsContent value="srs">
-          <RequirementTable requirements={srs} kind="srs" canEdit={canEdit} onEdit={setForm} focus={focus} />
+          <RequirementTable requirements={srs} kind="srs" canEdit={canEdit} onEdit={setForm} focus={focus} showScope={contributing.length > 0} />
         </TabsContent>
         <TabsContent value="radar">
           <RadarPanel findings={detail.radar} onSelect={showRequirement} />
