@@ -12,10 +12,12 @@ interface UseNrtsParams {
   revision_result?: string;
   /** Jira status shown by at least one of the two tickets of the run. */
   ticket_status?: string;
+  /** Only the runs linked to at least one ticket, whatever its status. */
+  with_tickets?: boolean;
 }
 
 
-export function useNrts({test_object, origin, page = 1, pageSize = 20, revision_result, ticket_status}: UseNrtsParams = {}) {
+export function useNrts({test_object, origin, page = 1, pageSize = 20, revision_result, ticket_status, with_tickets}: UseNrtsParams = {}) {
     const params = new URLSearchParams({
         page: String(page),
         page_size: String(pageSize),
@@ -24,9 +26,10 @@ export function useNrts({test_object, origin, page = 1, pageSize = 20, revision_
     if (origin) params.set("origin", origin);
     if (revision_result) params.set("revision_result", revision_result);
     if (ticket_status) params.set("ticket_status", ticket_status);
+    if (with_tickets) params.set("with_tickets", "true");
     
     return useQuery({
-        queryKey: ["nrts", {test_object, origin, page, pageSize, revision_result, ticket_status}],
+        queryKey: ["nrts", {test_object, origin, page, pageSize, revision_result, ticket_status, with_tickets}],
         // Keep the current rows on screen while a new filter or page loads, so the controls do not unmount.
         placeholderData: keepPreviousData,
         staleTime: 1000 * 60 * 60, // 60 minute

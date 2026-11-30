@@ -122,14 +122,39 @@ describe("OriginNrtsPage", () => {
     expect(mocks.useNrts).toHaveBeenLastCalledWith(expect.objectContaining({ revision_result: undefined }));
   });
 
-  it("filters the list by ticket status", async () => {
+  it("offers a disabled default, all linked runs and each ticket status", async () => {
     renderPage("NRT");
     const select = screen.getByRole("combobox", { name: "Filtra per stato ticket" });
     expect(within(select).getAllByRole("option").map((o) => o.textContent)).toEqual([
-      "Tutti gli stati ticket", "Backlog", "In Progress", "In Review", "Done",
+      "-", "Tutti gli stati", "Backlog", "In Progress", "In Review", "Waiting for support", "Done",
     ]);
-    await userEvent.selectOptions(select, "Done");
-    expect(mocks.useNrts).toHaveBeenLastCalledWith(expect.objectContaining({ ticket_status: "Done", page: 1 }));
+    expect(select).toHaveValue("");
+    expect(screen.getByText("Run collegate a ticket Jira")).toBeInTheDocument();
+    expect(mocks.useNrts).toHaveBeenLastCalledWith(
+      expect.objectContaining({ ticket_status: undefined, with_tickets: undefined }),
+    );
+  });
+
+  it("filters the list by a ticket status and resets the page", async () => {
+    renderPage("NRT");
+    const select = screen.getByRole("combobox", { name: "Filtra per stato ticket" });
+    await userEvent.selectOptions(select, "Waiting for support");
+    expect(mocks.useNrts).toHaveBeenLastCalledWith(
+      expect.objectContaining({ ticket_status: "Waiting for support", with_tickets: undefined, page: 1 }),
+    );
+  });
+
+  it("shows every run linked to a ticket for 'Tutti gli stati', without a status filter", async () => {
+    renderPage("NRT");
+    const select = screen.getByRole("combobox", { name: "Filtra per stato ticket" });
+    await userEvent.selectOptions(select, "Tutti gli stati");
+    expect(mocks.useNrts).toHaveBeenLastCalledWith(
+      expect.objectContaining({ with_tickets: true, ticket_status: undefined, page: 1 }),
+    );
+    await userEvent.selectOptions(select, "-");
+    expect(mocks.useNrts).toHaveBeenLastCalledWith(
+      expect.objectContaining({ with_tickets: undefined, ticket_status: undefined }),
+    );
   });
 
   it("labels the outcomes GO / NOGO on the Quality Gate list and hides the ticket filter there", () => {
@@ -139,6 +164,7 @@ describe("OriginNrtsPage", () => {
       "Tutti gli esiti", "GO", "NOGO", "PENDING",
     ]);
     expect(screen.queryByRole("combobox", { name: "Filtra per stato ticket" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Run collegate a ticket Jira")).not.toBeInTheDocument();
   });
 
   it("goes back to the first page when the current page becomes empty", () => {

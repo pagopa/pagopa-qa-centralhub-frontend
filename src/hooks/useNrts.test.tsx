@@ -79,6 +79,16 @@ describe("useNrts filters", () => {
     const bare = new URL(api.apiClient.mock.calls[0][0] as string, "http://x");
     expect(bare.searchParams.has("revision_result")).toBe(false);
     expect(bare.searchParams.has("ticket_status")).toBe(false);
+    expect(bare.searchParams.has("with_tickets")).toBe(false);
+  });
+
+  it("asks for the runs linked to a ticket only when with_tickets is true", async () => {
+    api.apiClient.mockResolvedValue({ items: [], total: 0 });
+    const { wrapper } = setup();
+    renderHook(() => useNrts({ with_tickets: true }), { wrapper });
+    await waitFor(() => expect(api.apiClient).toHaveBeenCalledTimes(1));
+    const url = new URL(api.apiClient.mock.calls[0][0] as string, "http://x");
+    expect(url.searchParams.get("with_tickets")).toBe("true");
   });
 });
 
