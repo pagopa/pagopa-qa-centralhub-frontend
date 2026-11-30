@@ -9,6 +9,7 @@ import { SuiteCard } from "@/components/nrts/SuiteCard";
 import {
   NRT_PAGE_SIZE,
   NRT_REVISION_RESULT_OPTIONS,
+  NRT_TICKET_FILTER_ANY_STATUS,
   NRT_TICKET_STATUS_FILTER_OPTIONS,
   QG_REVISION_RESULT_OPTIONS,
 } from "@/utils/nrtsCostants";
@@ -50,7 +51,11 @@ export default function OriginNrtsPage({ origin, title, children }: OriginNrtsPa
         origin: queryOrigin,
         test_object: selectedSuite,
         revision_result: selectedOutcome || undefined,
-        ticket_status: selectedTicketStatus || undefined,
+        // "" = filter off; "any status" = only runs with a ticket; otherwise a Jira status.
+        ticket_status: selectedTicketStatus && selectedTicketStatus !== NRT_TICKET_FILTER_ANY_STATUS
+          ? selectedTicketStatus
+          : undefined,
+        with_tickets: selectedTicketStatus === NRT_TICKET_FILTER_ANY_STATUS ? true : undefined,
         page: page
     });
   const { data: suitesList, isLoading: isLoadingSuites } = useSuites(
@@ -133,7 +138,7 @@ export default function OriginNrtsPage({ origin, title, children }: OriginNrtsPa
 
   // Filter and refresh act on the list: they live in the toolbar of the list card.
   const listToolbar = (
-    <div className="flex items-center gap-2">
+    <div className="flex items-start gap-2">
       <select
         aria-label="Filtra per suite"
         className={`${SELECT_CLASS} w-52`}
@@ -157,17 +162,23 @@ export default function OriginNrtsPage({ origin, title, children }: OriginNrtsPa
         ))}
       </select>
       {!isQualityGate && (
-        <select
-          aria-label="Filtra per stato ticket"
-          className={`${SELECT_CLASS} w-52`}
-          value={selectedTicketStatus}
-          onChange={(e) => handleTicketStatusChange(e.target.value)}
-        >
-          <option value="">Tutti gli stati ticket</option>
-          {NRT_TICKET_STATUS_FILTER_OPTIONS.map((status) => (
-            <option key={status} value={status}>{status}</option>
-          ))}
-        </select>
+        <div className="flex flex-col gap-1">
+          <select
+            aria-label="Filtra per stato ticket"
+            className={`${SELECT_CLASS} w-52`}
+            value={selectedTicketStatus}
+            onChange={(e) => handleTicketStatusChange(e.target.value)}
+          >
+            <option value="">-</option>
+            <option value={NRT_TICKET_FILTER_ANY_STATUS}>Tutti gli stati</option>
+            {NRT_TICKET_STATUS_FILTER_OPTIONS.map((status) => (
+              <option key={status} value={status}>{status}</option>
+            ))}
+          </select>
+          <span className="px-1 font-mono text-[10px] uppercase tracking-wide text-text-dim">
+            Run collegate a ticket Jira
+          </span>
+        </div>
       )}
       <button
         type="button"

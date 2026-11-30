@@ -42,7 +42,16 @@ export const QG_REVISION_RESULT_OPTIONS = [
 ] as const;
 
 // Jira statuses offered by the ticket status filter of the lists.
-export const NRT_TICKET_STATUS_FILTER_OPTIONS = ["Backlog", "In Progress", "In Review", "Done"] as const;
+export const NRT_TICKET_STATUS_FILTER_OPTIONS = [
+  "Backlog",
+  "In Progress",
+  "In Review",
+  "Waiting for support",
+  "Done",
+] as const;
+
+// Value of the ticket filter that lists every run linked to a ticket, whatever its status.
+export const NRT_TICKET_FILTER_ANY_STATUS = "__any__";
 
 // Columns of the Quality Gate list, in display order.
 export const QG_TABLE_HEADERS = [
