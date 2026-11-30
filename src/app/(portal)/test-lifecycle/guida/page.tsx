@@ -332,25 +332,24 @@ function TraceabilityTab() {
     <>
       <Section title="Tracciabilità dei requisiti">
         <p>
-          La sezione <strong>Tracciabilità</strong> collega i requisiti di business (BRD) e di software (SRS) di
-          un&apos;iniziativa agli scenari di test e ai loro esiti. Un&apos;<strong>iniziativa</strong> è un ambito a cui
-          hai dato un <strong>prefisso requisiti</strong> (per esempio <Code>PFM-1</Code>) da &quot;Gestisci
-          ambiti&quot;.
+          La sezione <strong>Tracciabilità</strong> collega i requisiti di business (BRD) e di software (SRS) agli
+          scenari di test e ai loro esiti, per <strong>test object</strong>: il componente o l&apos;applicazione sotto
+          test (per esempio POS). Da &quot;Gestisci ambiti&quot; scegli, in{" "}
+          <strong>A quale test object è collegato questo ambito?</strong>, il test object di ogni ambito.
+        </p>
+        <p>
+          Più ambiti possono essere collegati allo stesso test object (per esempio uno per gli integration e uno per
+          gli e2e): i loro scenari contano tutti per i requisiti di quel test object, e il tipo di test (API,
+          Integration, E2E) viene dalla feature che li contiene.
         </p>
         <Steps
           items={[
-            <>Collega i documenti Confluence da <strong>Documenti</strong> e importali: il BRD è uno solo, gli SRS possono essere più di uno. Senza documento puoi creare i requisiti a mano da <strong>Nuovo requisito</strong>.</>,
+            <>Collega i documenti Confluence da <strong>Documenti</strong> e importali. Un test object può avere più iniziative nel tempo: l&apos;iniziativa (per esempio <Code>PFM-1</Code>) la ricava l&apos;hub dagli ID del documento, e ti chiede di indicarla solo se non riesce. C&apos;è un solo BRD per iniziativa; gli SRS possono essere più di uno. Senza documento puoi creare i requisiti a mano da <strong>Nuovo requisito</strong>.</>,
             <>Gli ID hanno la forma <Code>PFM-1_BRD_03</Code> e <Code>PFM-1_SRS_05</Code>; sono anche i tag degli scenari.</>,
             <>Nell&apos;editor di uno scenario scegli il requisito da <strong>Aggiungi requisito</strong>: nel file finisce come tag, per esempio <Code>@PFM-1_BRD_03</Code>. Se esiste l&apos;SRS, usa il suo tag: l&apos;hub risale al BRD tramite i collegamenti SRS → BRD.</>,
             <>Quando il documento cambia premi <strong>Sincronizza</strong>: vedi i requisiti aggiunti, modificati e non più presenti. Quelli rimossi restano, segnati &quot;Non presente nel documento&quot;.</>,
           ]}
         />
-        <p>
-          Se i test dello stesso prodotto stanno in più ambiti (per esempio uno per gli integration e uno per gli
-          e2e), il prefisso va su <strong>un solo</strong> ambito, l&apos;iniziativa. Negli altri imposta
-          <strong> Iniziativa di tracciabilità</strong> da &quot;Gestisci ambiti&quot;: i loro scenari contano per i
-          requisiti dell&apos;iniziativa e il tipo di test (API, Integration, E2E) viene dalla feature che li contiene.
-        </p>
         <p>
           L&apos;SRS non ha una colonna con il BRD: i collegamenti si fanno nell&apos;hub, e l&apos;importazione ne
           suggerisce alcuni quando un SRS cita un BRD nel testo. Nulla viene collegato senza la tua conferma.
@@ -362,7 +361,7 @@ function TraceabilityTab() {
           <li><strong>Pianificato</strong>: il tag c&apos;è solo nella bozza o la feature non è ancora implementata. Una modifica fatta nell&apos;hub non conta come coperta finché non è su Git.</li>
           <li><strong>Copertura non valida</strong>: gli scenari con il tag sono tutti <Code>@skip</Code>, <Code>@broken</Code> o solo <Code>@flaky</Code>.</li>
           <li>Un BRD con SRS è coperto se lo sono tutti i suoi SRS (esclusi quelli segnati come non testabili) oppure se ha uno scenario diretto.</li>
-          <li>La <strong>percentuale</strong> è gli scenari superati sul totale di quelli eseguibili, nell&apos;ultima run dell&apos;ambiente scelto. Uno scenario <strong>non eseguito</strong> abbassa la percentuale: il verde richiede che ogni scenario sia passato. Anche i test fuori dall&apos;hub con il tag del requisito vengono contati.</li>
+          <li>La <strong>percentuale</strong> è gli scenari superati sul totale di quelli eseguibili, calcolata <strong>solo sull&apos;ultima run</strong> di ogni tipo di test nell&apos;ambiente scelto (Automatico, DEV, UAT, PROD o Tutti). Uno scenario che non c&apos;è in quella run, o è stato saltato, risulta <strong>non eseguito</strong> e abbassa la percentuale, anche se in una run precedente era passato: il verde richiede che ogni scenario sia passato. Anche i test fuori dall&apos;hub con il tag del requisito vengono contati.</li>
           <li>La <strong>prontezza</strong> è la quota di requisiti MUST coperti e superati.</li>
           <li>Il <strong>Radar</strong> elenca tag senza requisito (di solito refusi), requisiti senza test, coperture non valide e requisiti cambiati o spariti dal documento.</li>
         </ul>

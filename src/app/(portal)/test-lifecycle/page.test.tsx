@@ -36,6 +36,7 @@ vi.mock("@/hooks/useUsers", () => ({
 vi.mock("@/hooks/useTestLifecycle", () => ({
   useTlFeatures: mocks.useTlFeatures,
   useMoveTlFeatures: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useTlTestObjects: () => ({ data: [], isLoading: false }),
   useTlScopes: () => ({
     data: [
       { id: "s1", code: "FdR3", name: "Fondo rischi", area: "Core", feature_count: 1, status_counts: {}, deletable: true },

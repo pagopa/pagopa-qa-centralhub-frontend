@@ -1,10 +1,9 @@
 import type { TlTraceCard } from "@/types/test-lifecycle";
 
 export const CARD: TlTraceCard = {
-  scope_id: "s1",
-  code: "POS",
+  test_object_id: "t1",
   name: "POS fisici",
-  prefix: "PFM-1",
+  initiatives: ["PFM-1"],
   brd_count: 14,
   srs_count: 6,
   readiness: 0.5,
@@ -25,10 +24,11 @@ import type { TlRequirementSyncInfo, TlTraceDetail, TlTraceRequirement } from "@
 export function requirement(over: Partial<TlTraceRequirement> = {}): TlTraceRequirement {
   return {
     id: "r1",
-    scope_id: "s1",
+    test_object_id: "t1",
     document_id: "d1",
     kind: "brd",
     code: "PFM-1_BRD_01",
+    initiative: "PFM-1",
     doc_ref: "PFM-1_BRD_01",
     title: "Irreversibilità",
     description: "Il pagamento è irreversibile",
@@ -52,13 +52,14 @@ export function requirement(over: Partial<TlTraceRequirement> = {}): TlTraceRequ
     result: { state: "green", satisfaction: 1, passed: 1, total: 1, external: [] },
     srs_covered: null,
     srs_total: null,
+    env_states: { UAT: "green" },
     ...over,
   };
 }
 
 export const SYNC: TlRequirementSyncInfo = {
   id: "sync1",
-  scope_id: "s1",
+  test_object_id: "t1",
   document_id: "d1",
   actor: "qa@example.com",
   created_at: "2026-11-29T10:00:00Z",
@@ -79,11 +80,17 @@ export const SYNC: TlRequirementSyncInfo = {
 
 export const DETAIL: TlTraceDetail = {
   ...CARD,
+  reference_env: null,
+  initiative_summaries: [
+    { initiative: "PFM-1", brd_count: 14, srs_count: 6, readiness: 0.5, covered: 7, must_total: 10 },
+  ],
+  contributing_scopes: [],
   environments_available: ["PROD", "UAT"],
   documents: [
     {
       id: "d1",
-      scope_id: "s1",
+      test_object_id: "t1",
+      initiative: "PFM-1",
       kind: "brd",
       url: "https://pagopa.atlassian.net/wiki/spaces/PPR/pages/1/BRD",
       confluence_page_id: "1",

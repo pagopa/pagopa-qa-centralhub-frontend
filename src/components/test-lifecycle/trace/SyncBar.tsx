@@ -1,6 +1,8 @@
-import { RefreshCw } from "lucide-react";
+import { useState } from "react";
+import { ChevronDown, RefreshCw } from "lucide-react";
 import { SECONDARY_BUTTON_CLASS } from "@/components/ui/formStyles";
 import { Spinner } from "@/components/ui/Spinner";
+import { InitiativeRetry } from "./InitiativeRetry";
 import type { TlRequirementDocument, TlRequirementSyncInfo } from "@/types/test-lifecycle";
 
 /** Synchronisations nobody has acknowledged and that actually changed something. */
@@ -20,7 +22,10 @@ export function SyncBar({
   canEdit,
   syncingId,
   error,
+  initiativeNeeded,
   onSync,
+  onSyncAll,
+  onRetryWithInitiative,
   onOpenDiff,
 }: {
   documents: TlRequirementDocument[];
@@ -29,40 +34,37 @@ export function SyncBar({
   canEdit: boolean;
   syncingId: string | null;
   error: string | null;
+  /** The document that could not be placed in an initiative: asks the user for it. */
+  initiativeNeeded: string | null;
   onSync: (documentId: string) => void;
+  onSyncAll: () => void;
+  onRetryWithInitiative: (documentId: string, initiative: string) => void;
   onOpenDiff: () => void;
 }) {
+  const [open, setOpen] = useState(false);
+  const count = documents.length;
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2">
-        {documents.length === 0 && (
+        {count === 0 ? (
           <span className="text-[13px] text-text-muted">Nessun documento collegato</span>
+        ) : (
+          <button
+            type="button"
+            aria-expanded={open}
+            onClick={() => setOpen((v) => !v)}
+            className={SECONDARY_BUTTON_CLASS}
+          >
+            <ChevronDown size={14} aria-hidden className={open ? "rotate-180" : ""} />
+            {count === 1 ? "1 documento" : `${count} documenti`}
+          </button>
         )}
-        {documents.map((doc) => {
-          const name = doc.title ?? doc.kind.toUpperCase();
-          return (
-            <div key={doc.id} className="flex items-center gap-2 text-[12px] text-text-muted">
-              <a href={doc.url} target="_blank" rel="noreferrer" className="font-mono underline">
-                {name}
-              </a>
-              {doc.last_synced_at && (
-                <span>{`sincronizzato il ${new Date(doc.last_synced_at).toLocaleString("it-IT")}`}</span>
-              )}
-              {canEdit && (
-                <button
-                  type="button"
-                  className={SECONDARY_BUTTON_CLASS}
-                  disabled={syncingId !== null}
-                  aria-label={`Sincronizza ${name}`}
-                  onClick={() => onSync(doc.id)}
-                >
-                  {syncingId === doc.id ? <Spinner /> : <RefreshCw size={14} aria-hidden />}
-                  Sincronizza
-                </button>
-              )}
-            </div>
-          );
-        })}
+        {canEdit && count > 0 && (
+          <button type="button" className={SECONDARY_BUTTON_CLASS} disabled={syncingId !== null} onClick={onSyncAll}>
+            {syncingId !== null ? <Spinner /> : <RefreshCw size={14} aria-hidden />}
+            Sincronizza tutti
+          </button>
+        )}
         {pending > 0 && (
           <button
             type="button"
@@ -74,10 +76,52 @@ export function SyncBar({
           </button>
         )}
       </div>
-      {error && (
-        <p role="alert" className="text-danger text-[13px]">
-          {error}
-        </p>
+      {open && count > 0 && (
+        <ul className="flex flex-col divide-y divide-border rounded-[var(--radius)] border border-border bg-surface text-[12px]">
+          {documents.map((doc) => {
+            const name = doc.title ?? doc.kind.toUpperCase();
+            return (
+              <li key={doc.id} aria-label={name} className="flex flex-wrap items-center gap-x-3 gap-y-1 p-2">
+                <a href={doc.url} target="_blank" rel="noreferrer" className="min-w-0 flex-1 truncate font-mono underline">
+                  {name}
+                </a>
+                <span className="font-mono text-text-muted">{doc.kind.toUpperCase()}</span>
+                {doc.initiative && <span className="font-mono">{doc.initiative}</span>}
+                <span className="text-text-muted">{`${doc.requirement_count} requisiti`}</span>
+                <span className="text-text-muted">
+                  {doc.last_synced_at
+                    ? `sincronizzato il ${new Date(doc.last_synced_at).toLocaleString("it-IT")}`
+                    : "mai sincronizzato"}
+                </span>
+                {canEdit && (
+                  <button
+                    type="button"
+                    className={SECONDARY_BUTTON_CLASS}
+                    disabled={syncingId !== null}
+                    aria-label={`Sincronizza ${name}`}
+                    onClick={() => onSync(doc.id)}
+                  >
+                    {syncingId === doc.id ? <Spinner /> : <RefreshCw size={14} aria-hidden />}
+                    Sincronizza
+                  </button>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {error && initiativeNeeded && canEdit ? (
+        <InitiativeRetry
+          message={error}
+          busy={syncingId !== null}
+          onSubmit={(initiative) => onRetryWithInitiative(initiativeNeeded, initiative)}
+        />
+      ) : (
+        error && (
+          <p role="alert" className="text-danger text-[13px]">
+            {error}
+          </p>
+        )
       )}
     </div>
   );

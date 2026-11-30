@@ -30,20 +30,20 @@ beforeEach(() => {
 describe("LinkSuggestions", () => {
   it("renders nothing without suggestions", () => {
     mocks.suggestions = [];
-    const { container } = render(<LinkSuggestions scopeId="s" requirements={REQS} />);
+    const { container } = render(<LinkSuggestions testObjectId="s" requirements={REQS} />);
     expect(container).toBeEmptyDOMElement();
   });
 
   it("links one suggestion keeping the links the SRS already has", async () => {
     mocks.links.mockResolvedValue({});
-    render(<LinkSuggestions scopeId="s" requirements={REQS} />);
+    render(<LinkSuggestions testObjectId="s" requirements={REQS} />);
     await userEvent.click(screen.getByRole("button", { name: "Collega PFM-1_SRS_01 a PFM-1_BRD_03" }));
     expect(mocks.links).toHaveBeenCalledWith({ id: "s1", ids: ["b9", "b3"] });
   });
 
   it("links every suggestion at once, one call per SRS", async () => {
     mocks.links.mockResolvedValue({});
-    render(<LinkSuggestions scopeId="s" requirements={REQS} />);
+    render(<LinkSuggestions testObjectId="s" requirements={REQS} />);
     await userEvent.click(screen.getByRole("button", { name: "Collega tutti" }));
     expect(mocks.links).toHaveBeenCalledTimes(2);
     expect(mocks.links).toHaveBeenCalledWith({ id: "s2", ids: ["b4"] });

@@ -13,7 +13,7 @@ export default function TraceabilityPage() {
       <div className="flex flex-col gap-1">
         <h1 className="text-xl font-semibold text-text">Tracciabilità requisiti</h1>
         <p className="text-[13px] text-text-muted">
-          Dai requisiti di business (BRD e SRS) agli scenari di test e ai loro esiti, per iniziativa.
+          Dai requisiti di business (BRD e SRS) agli scenari di test e ai loro esiti, per test object.
         </p>
       </div>
       {isError ? (
@@ -23,7 +23,7 @@ export default function TraceabilityPage() {
       ) : !data || data.length === 0 ? (
         <div className="flex flex-col items-start gap-3">
           <p className="text-text-muted text-[13px]">
-            Nessuna iniziativa. Imposta il prefisso requisiti su un ambito per iniziare.
+            Nessun test object. Collega un ambito a un test object per iniziare.
           </p>
           <Link href="/test-lifecycle" className={SECONDARY_BUTTON_CLASS}>
             Vai a Test Lifecycle
@@ -32,7 +32,7 @@ export default function TraceabilityPage() {
       ) : (
         <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))" }}>
           {data.map((card) => (
-            <TraceCard key={card.scope_id} card={card} />
+            <TraceCard key={card.test_object_id} card={card} />
           ))}
         </div>
       )}

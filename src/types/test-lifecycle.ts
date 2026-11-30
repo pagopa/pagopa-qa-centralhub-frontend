@@ -46,12 +46,9 @@ export interface TlScope {
   running_count: number;
   jira_qa_epic_key: string | null;
   jira_component: string | null;
-  /** Prefix of the requirement ids of the initiative (`PFM-1`); set = the scope is an initiative. */
-  requirement_prefix?: string | null;
-  /** Environment of the traceability results; null = the highest with results. */
-  reference_env?: TlReferenceEnv | null;
-  /** This scope contributes its scenarios to the traceability of that initiative (a scope with a prefix). */
-  requirement_scope_id?: string | null;
+  /** The component under test the scope's scenarios count for in the traceability. */
+  test_object_id?: string | null;
+  test_object?: string | null;
   nrt_pass_rate?: number | null;
   /** False when a feature of the scope is published on Git or has an open PR. */
   deletable: boolean;
@@ -67,9 +64,8 @@ export interface TlScopeCreate {
   owner_team?: string | null;
   jira_qa_epic_key?: string | null;
   jira_component?: string | null;
-  requirement_prefix?: string | null;
-  reference_env?: TlReferenceEnv | null;
-  requirement_scope_id?: string | null;
+  /** Name of the test object to link the scope to (one of the candidates). */
+  test_object?: string | null;
 }
 
 export interface TlScopeUpdate {
@@ -80,9 +76,7 @@ export interface TlScopeUpdate {
   owner_team?: string | null;
   jira_qa_epic_key?: string | null;
   jira_component?: string | null;
-  requirement_prefix?: string | null;
-  reference_env?: TlReferenceEnv | null;
-  requirement_scope_id?: string | null;
+  test_object?: string | null;
 }
 
 export interface TlExamples {
@@ -736,7 +730,16 @@ export interface TlMoveResult {
 
 // ── Requirements traceability ─────────────────────────────────────────────────
 
-export type TlReferenceEnv = "DEV" | "UAT" | "PROD";
+/** `null` = automatic (the highest of PROD, UAT, DEV with results); `ALL` = every environment. */
+export type TlReferenceEnv = "DEV" | "UAT" | "PROD" | "ALL";
+
+/** A component under test: `id` is null while no scope or requirement uses it yet. */
+export interface TlTestObject {
+  id: string | null;
+  name: string;
+  scope_count: number;
+  reference_env?: TlReferenceEnv | null;
+}
 export type TlRequirementKind = "brd" | "srs";
 export type TlImportance = "must" | "should" | "could" | "wont";
 export type TlCoverageState = "none" | "planned" | "hollow" | "covered";
@@ -762,7 +765,7 @@ export interface TlTraceScenario {
   allure_url: string | null;
   /** Code of the SRS the scenario is tagged with (rows of a BRD only). */
   via_srs: string | null;
-  /** The scope holding the scenario (an initiative can include the scenarios of other scopes). */
+  /** The scope holding the scenario (a test object can have several). */
   scope_code?: string | null;
 }
 
@@ -784,10 +787,12 @@ export interface TlTraceResult {
 
 export interface TlTraceRequirement {
   id: string;
-  scope_id: string;
+  test_object_id: string;
   document_id: string | null;
   kind: TlRequirementKind;
   code: string;
+  /** The initiative the code belongs to (`PFM-1`); null for a non-standard imported id. */
+  initiative: string | null;
   doc_ref: string | null;
   title: string;
   description: string;
@@ -811,6 +816,8 @@ export interface TlTraceRequirement {
   result: TlTraceResult;
   srs_covered: number | null;
   srs_total: number | null;
+  /** Result state in each environment of the latest runs. */
+  env_states: Record<string, TlResultState>;
 }
 
 export interface TlRadarFinding {
@@ -826,10 +833,9 @@ export interface TlImportanceCount {
 }
 
 export interface TlTraceCard {
-  scope_id: string;
-  code: string;
+  test_object_id: string;
   name: string;
-  prefix: string;
+  initiatives: string[];
   brd_count: number;
   srs_count: number;
   /** Share of MUST requirements covered and green; null when there are none. */
@@ -843,8 +849,10 @@ export interface TlTraceCard {
 
 export interface TlRequirementDocument {
   id: string;
-  scope_id: string;
+  test_object_id: string;
   kind: "brd" | "srs";
+  /** The initiative of the ids in the document; known after the first sync. */
+  initiative: string | null;
   url: string;
   confluence_page_id: string | null;
   title: string | null;
@@ -862,7 +870,7 @@ export interface TlSyncChange {
 
 export interface TlRequirementSyncInfo {
   id: string;
-  scope_id: string;
+  test_object_id: string;
   document_id: string | null;
   actor: string;
   created_at: string;
@@ -877,8 +885,20 @@ export interface TlContributingScope {
   name: string;
 }
 
+export interface TlInitiativeSummary {
+  initiative: string;
+  brd_count: number;
+  srs_count: number;
+  /** Share of the initiative's testable MUST requirements covered and green. */
+  readiness: number | null;
+  covered: number;
+  must_total: number;
+}
+
 export interface TlTraceDetail extends TlTraceCard {
-  /** Scopes whose scenarios count for this initiative besides its own. */
+  reference_env: TlReferenceEnv | null;
+  initiative_summaries: TlInitiativeSummary[];
+  /** The scopes linked to the test object: their scenarios all count. */
   contributing_scopes?: TlContributingScope[];
   environments_available: string[];
   documents: TlRequirementDocument[];
@@ -915,10 +935,11 @@ export interface TlRequirementUpdate {
   jira_issue?: string | null;
 }
 
-/** A requirement as listed for a scope (no coverage or results). */
+/** A requirement as listed (no coverage or results). */
 export interface TlRequirement {
   id: string;
-  scope_id: string;
+  test_object_id: string;
+  initiative?: string | null;
   kind: TlRequirementKind;
   code: string;
   title: string;

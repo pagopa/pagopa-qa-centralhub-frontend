@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { requirement } from "./fixtures";
@@ -26,34 +26,88 @@ const BRDS = [requirement({ id: "b1", code: "PFM-1_BRD_01" }), requirement({ id:
 
 beforeEach(() => Object.values(mocks).forEach((m) => m.mockReset()));
 
-const base = { scopeId: "s1", prefix: "PFM-1", brds: BRDS, open: true, onClose: () => {} };
+/** The dialog moves the focus into itself shortly after opening: wait for it before typing. */
+const focusSettled = () => waitFor(() => expect(document.activeElement).not.toBe(document.body));
+
+const base = { testObjectId: "t1", prefix: "PFM-1", brds: BRDS, open: true, onClose: () => {} };
 
 describe("RequirementFormDialog (new requirement)", () => {
-  it("prefills the code with the prefix and refuses a code of another initiative", async () => {
+  it("prefills the code with the suggested initiative and shows the initiative of the code", async () => {
+    render(<RequirementFormDialog {...base} />);
+    await focusSettled();
+    expect(screen.getByLabelText("Codice")).toHaveValue("PFM-1_BRD_");
+    expect(screen.getByText("Iniziativa: PFM-1")).toBeInTheDocument();
+    const code = screen.getByLabelText("Codice");
+    await userEvent.clear(code);
+    await userEvent.type(code, "PFM-2_BRD_01");
+    expect(screen.getByText("Iniziativa: PFM-2")).toBeInTheDocument();
+  });
+
+  it("accepts a code of another initiative of the same test object", async () => {
+    mocks.create.mockResolvedValue({});
+    render(<RequirementFormDialog {...base} />);
+    await focusSettled();
+    const code = screen.getByLabelText("Codice");
+    await userEvent.clear(code);
+    await userEvent.type(code, "PFM-2_BRD_01");
+    await userEvent.type(screen.getByLabelText("Titolo"), "Altra iniziativa");
+    await userEvent.click(screen.getByRole("button", { name: "Salva" }));
+    expect(mocks.create).toHaveBeenCalledWith({
+      testObjectId: "t1",
+      data: expect.objectContaining({ code: "PFM-2_BRD_01" }),
+    });
+  });
+
+  it("refuses a code that does not follow the standard format", async () => {
     render(<RequirementFormDialog {...base} />);
     const code = screen.getByLabelText("Codice");
-    expect(code).toHaveValue("PFM-1_BRD_");
     await userEvent.clear(code);
-    await userEvent.type(code, "ZZZ-9_BRD_01");
-    expect(screen.getByText("Il codice deve iniziare con PFM-1_")).toBeInTheDocument();
+    await userEvent.type(code, "BRD_01");
+    expect(screen.getByText("Formato: <INIZIATIVA>_BRD_NN, ad esempio PFM-1_BRD_01")).toBeInTheDocument();
+    expect(screen.queryByText(/^Iniziativa:/)).toBeNull();
     expect(screen.getByRole("button", { name: "Salva" })).toBeDisabled();
+  });
+
+  it("refuses an SRS code in a BRD", async () => {
+    render(<RequirementFormDialog {...base} />);
+    const code = screen.getByLabelText("Codice");
+    await userEvent.clear(code);
+    await userEvent.type(code, "PFM-1_SRS_01");
+    expect(screen.getByText("Formato: <INIZIATIVA>_BRD_NN, ad esempio PFM-1_BRD_01")).toBeInTheDocument();
+  });
+
+  it("starts with an empty code and an example when no initiative is known yet", () => {
+    render(<RequirementFormDialog {...base} prefix="" />);
+    expect(screen.getByLabelText("Codice")).toHaveValue("");
+    expect(screen.getByLabelText("Codice")).toHaveAttribute("placeholder", "PFM-1_BRD_01");
   });
 
   it("creates a manual requirement", async () => {
     mocks.create.mockResolvedValue({});
     const onClose = vi.fn();
     render(<RequirementFormDialog {...base} onClose={onClose} />);
+    await focusSettled();
     await userEvent.type(screen.getByLabelText("Codice"), "07");
     await userEvent.type(screen.getByLabelText("Titolo"), "Storno");
     await userEvent.selectOptions(screen.getByLabelText("Importanza"), "could");
     await userEvent.click(screen.getByRole("button", { name: "Salva" }));
     expect(mocks.create).toHaveBeenCalledWith({
-      scopeId: "s1",
+      testObjectId: "t1",
       data: expect.objectContaining({
         kind: "brd", code: "PFM-1_BRD_07", title: "Storno", importance: "could",
       }),
     });
     expect(onClose).toHaveBeenCalled();
+  });
+
+  it("changes the kind part of the code when an SRS is chosen", async () => {
+    render(<RequirementFormDialog {...base} />);
+    await focusSettled();
+    const code = screen.getByLabelText("Codice");
+    await userEvent.clear(code);
+    await userEvent.type(code, "PFM-2_BRD_05");
+    await userEvent.selectOptions(screen.getByLabelText("Tipo"), "srs");
+    expect(code).toHaveValue("PFM-2_SRS_05");
   });
 
   it("changes the code prefix of the kind when an SRS is chosen", async () => {
@@ -70,6 +124,7 @@ describe("RequirementFormDialog (existing requirement)", () => {
     render(
       <RequirementFormDialog {...base} requirement={requirement({ origin: "manual", doc_state: null })} />,
     );
+    await focusSettled();
     const title = screen.getByLabelText("Titolo");
     await userEvent.clear(title);
     await userEvent.type(title, "Nuovo titolo");

@@ -8,13 +8,13 @@ import type { TlTraceRequirement } from "@/types/test-lifecycle";
 
 /** SRS that quote a BRD in their text: the user confirms each link, nothing is linked on its own. */
 export function LinkSuggestions({
-  scopeId,
+  testObjectId,
   requirements,
 }: {
-  scopeId: string;
+  testObjectId: string;
   requirements: TlTraceRequirement[];
 }) {
-  const { data } = useTlLinkSuggestions(scopeId);
+  const { data } = useTlLinkSuggestions(testObjectId);
   const link = useSetTlRequirementLinks();
   const [error, setError] = useState<string | null>(null);
   if (!data || data.length === 0) return null;

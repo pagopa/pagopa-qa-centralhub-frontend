@@ -19,27 +19,29 @@ import {
   useWaiveTlRequirement,
 } from "@/hooks/useTestLifecycle";
 import { apiErrorMessage } from "@/lib/test-lifecycle";
-import { IMPORTANCES, IMPORTANCE_LABEL } from "@/lib/traceability";
+import { IMPORTANCES, IMPORTANCE_LABEL, initiativeOf } from "@/lib/traceability";
 import type {
   TlImportance,
   TlRequirementKind,
   TlTraceRequirement,
 } from "@/types/test-lifecycle";
 
-const prefixFor = (prefix: string, kind: TlRequirementKind) => `${prefix}_${kind.toUpperCase()}_`;
+const prefixFor = (prefix: string, kind: TlRequirementKind) =>
+  prefix ? `${prefix}_${kind.toUpperCase()}_` : "";
 const nullable = (v: string) => v.trim() || null;
 
 export function RequirementFormDialog({
-  scopeId,
+  testObjectId,
   prefix,
   brds,
   requirement,
   open,
   onClose,
 }: {
-  scopeId: string;
+  testObjectId: string;
+  /** The initiative suggested for the code of a new requirement (the one being looked at). */
   prefix: string;
-  /** BRD requirements of the scope, for the links of an SRS. */
+  /** BRD requirements of the test object, for the links of an SRS. */
   brds: TlTraceRequirement[];
   requirement?: TlTraceRequirement;
   open: boolean;
@@ -67,17 +69,15 @@ export function RequirementFormDialog({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const expected = prefixFor(prefix, kind);
   const codeEditable = !fromDoc || !!requirement?.nonstandard_code;
-  const startsRight = code.toLowerCase().startsWith(`${prefix.toLowerCase()}_`);
-  const formatRight = new RegExp(`^${expected}\\d{2,}$`, "i").test(code.trim());
+  const codeMatch = /^([A-Za-z0-9]+-\d+)_(BRD|SRS)_\d{2,}$/i.exec(code.trim());
+  // shown while typing too, as soon as the initiative part is there (`PFM-1_BRD_`)
+  const codeInitiative = initiativeOf(code) ?? /^([A-Za-z0-9]+-\d+)_(?:BRD|SRS)_/i.exec(code.trim())?.[1] ?? null;
   const codeError = !codeEditable
     ? null
-    : !startsRight
-      ? `Il codice deve iniziare con ${prefix}_`
-      : !formatRight
-        ? `Formato: ${expected}NN`
-        : null;
+    : !codeMatch || codeMatch[2].toLowerCase() !== kind
+      ? `Formato: <INIZIATIVA>_${kind.toUpperCase()}_NN, ad esempio PFM-1_${kind.toUpperCase()}_01`
+      : null;
   const canSave =
     !busy && (fromDoc ? !requirement?.nonstandard_code || !codeError : !codeError && !!title.trim());
 
@@ -98,7 +98,7 @@ export function RequirementFormDialog({
     guard(async () => {
       if (isNew) {
         await create.mutateAsync({
-          scopeId,
+          testObjectId,
           data: {
             kind,
             code: code.trim(),
@@ -165,7 +165,11 @@ export function RequirementFormDialog({
                 onChange={(e) => {
                   const next = e.target.value as TlRequirementKind;
                   setKind(next);
-                  setCode(prefixFor(prefix, next));
+                  // keep the initiative and the number the user already typed, change the kind
+                  setCode((prev) => {
+                    const m = /^(.*)_(BRD|SRS)_(.*)$/i.exec(prev);
+                    return m ? `${m[1]}_${next.toUpperCase()}_${m[3]}` : prefixFor(prefix, next);
+                  });
                 }}
               >
                 <option value="brd">BRD</option>
@@ -176,7 +180,14 @@ export function RequirementFormDialog({
           {(codeEditable || isNew) && (
             <div className="flex flex-col gap-1 text-xs text-text-dim">
               <label htmlFor="req-code">Codice</label>
-              <input id="req-code" className={INPUT_CLASS} value={code} onChange={(e) => setCode(e.target.value)} />
+              <input
+                id="req-code"
+                className={INPUT_CLASS}
+                value={code}
+                onChange={(e) => setCode(e.target.value)}
+                placeholder={`PFM-1_${kind.toUpperCase()}_01`}
+              />
+              {codeInitiative && <span>{`Iniziativa: ${codeInitiative}`}</span>}
               {codeError && <span className="text-danger">{codeError}</span>}
             </div>
           )}

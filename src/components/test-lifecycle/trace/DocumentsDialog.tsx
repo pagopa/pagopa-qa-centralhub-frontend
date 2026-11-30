@@ -11,16 +11,17 @@ import {
 import { INPUT_CLASS, PRIMARY_BUTTON_CLASS, SECONDARY_BUTTON_CLASS } from "@/components/ui/formStyles";
 import { Spinner } from "@/components/ui/Spinner";
 import { useAddTlDocument, useDeleteTlDocument, useSyncTlDocument } from "@/hooks/useTestLifecycle";
-import { apiErrorMessage } from "@/lib/test-lifecycle";
+import { apiErrorCode, apiErrorMessage } from "@/lib/test-lifecycle";
+import { InitiativeRetry } from "./InitiativeRetry";
 import type { TlRequirementDocument } from "@/types/test-lifecycle";
 
 export function DocumentsDialog({
-  scopeId,
+  testObjectId,
   documents,
   open,
   onClose,
 }: {
-  scopeId: string;
+  testObjectId: string;
   documents: TlRequirementDocument[];
   open: boolean;
   onClose: () => void;
@@ -32,6 +33,8 @@ export function DocumentsDialog({
   const [url, setUrl] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // a registered document the backend could not place in an initiative: asks for it
+  const [needsInitiative, setNeedsInitiative] = useState<{ documentId: string; message: string } | null>(null);
 
   const run = async (key: string, action: () => Promise<unknown>) => {
     setError(null);
@@ -47,12 +50,40 @@ export function DocumentsDialog({
     }
   };
 
+  const asksForInitiative = (e: unknown) =>
+    ["initiative_required", "initiative_mismatch"].includes(apiErrorCode(e) ?? "");
+
   const handleImport = async () => {
-    const ok = await run("import", async () => {
-      const doc = await add.mutateAsync({ scopeId, kind, url: url.trim() });
+    setNeedsInitiative(null);
+    setError(null);
+    setBusy("import");
+    let documentId: string | null = null;
+    try {
+      const doc = await add.mutateAsync({ testObjectId, kind, url: url.trim() });
+      documentId = doc.id;
       await sync.mutateAsync({ documentId: doc.id });
-    });
-    if (ok) setUrl("");
+      setUrl("");
+    } catch (e) {
+      const message = apiErrorMessage(e) ?? "Operazione non riuscita.";
+      if (documentId && asksForInitiative(e)) setNeedsInitiative({ documentId, message });
+      else setError(message);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const retryWithInitiative = async (initiative: string) => {
+    if (!needsInitiative) return;
+    setBusy("import");
+    try {
+      await sync.mutateAsync({ documentId: needsInitiative.documentId, initiative });
+      setNeedsInitiative(null);
+      setUrl("");
+    } catch (e) {
+      setNeedsInitiative({ documentId: needsInitiative.documentId, message: apiErrorMessage(e) ?? "Operazione non riuscita." });
+    } finally {
+      setBusy(null);
+    }
   };
 
   return (
@@ -61,7 +92,7 @@ export function DocumentsDialog({
         <DialogHeader>
           <DialogTitle>Documenti dei requisiti</DialogTitle>
         </DialogHeader>
-        <div className="flex flex-col gap-4 text-[13px]">
+        <div data-testid="documents-body" className="flex max-h-[60vh] flex-col gap-4 overflow-y-auto text-[13px]">
           <div className="flex flex-col gap-2">
             {documents.length === 0 && <p className="text-text-muted">Nessun documento collegato.</p>}
             {documents.map((doc) => {
@@ -71,6 +102,7 @@ export function DocumentsDialog({
                   <a href={doc.url} target="_blank" rel="noreferrer" className="flex-1 truncate font-mono underline">
                     {name}
                   </a>
+                  {doc.initiative && <span className="font-mono text-[12px]">{doc.initiative}</span>}
                   <span className="font-mono text-[12px] text-text-muted">{`${doc.requirement_count} requisiti`}</span>
                   <button
                     type="button"
@@ -116,8 +148,16 @@ export function DocumentsDialog({
               />
             </label>
             <p className="text-[12px] text-text-dim">
-              Un solo BRD per iniziativa: un nuovo link ne sostituisce la sorgente. Gli SRS possono essere più di uno.
+              Un solo BRD per iniziativa; gli SRS possono essere più di uno. L&apos;iniziativa si ricava dai codici del
+              documento.
             </p>
+            {needsInitiative && (
+              <InitiativeRetry
+                message={needsInitiative.message}
+                busy={busy !== null}
+                onSubmit={retryWithInitiative}
+              />
+            )}
             {error && (
               <p role="alert" className="text-danger">
                 {error}

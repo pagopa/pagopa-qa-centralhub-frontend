@@ -115,7 +115,7 @@ describe("test lifecycle guide", () => {
     await userEvent.click(screen.getByRole("tab", { name: "Tracciabilità" }));
     const overview = screen.getByRole("heading", { level: 2, name: "Tracciabilità dei requisiti" }).closest("section") ?? document.body;
     expect(overview).toHaveTextContent("@PFM-1_BRD_03");
-    expect(overview).toHaveTextContent(/prefisso requisiti/i);
+    expect(overview).toHaveTextContent(/test object/i);
     const rules = screen.getByRole("heading", { level: 2, name: "Come si calcolano copertura e percentuale" }).closest("section") ?? document.body;
     expect(rules).toHaveTextContent(/@skip/);
     expect(rules).toHaveTextContent(/non eseguit/i);
@@ -123,12 +123,23 @@ describe("test lifecycle guide", () => {
     expect(document.body).toHaveTextContent(/Sincronizza/);
   });
 
-  it("explains how another scope (for example the e2e one) contributes to an initiative", async () => {
+  it("explains test objects, that several scopes share one, and that initiatives come from the documents", async () => {
     render(<Page />);
     await userEvent.click(screen.getByRole("tab", { name: "Tracciabilità" }));
     const overview = screen.getByRole("heading", { level: 2, name: "Tracciabilità dei requisiti" }).closest("section") ?? document.body;
-    expect(overview).toHaveTextContent("Iniziativa di tracciabilità");
+    expect(overview).toHaveTextContent("A quale test object è collegato questo ambito?");
     expect(overview).toHaveTextContent(/e2e/i);
+    expect(overview).toHaveTextContent(/iniziativ[ae] .* document/i);
+    expect(overview).not.toHaveTextContent(/prefisso requisiti/i);
+    expect(overview).not.toHaveTextContent("Iniziativa di tracciabilità");
+  });
+
+  it("explains that the percentage comes from the latest run only", async () => {
+    render(<Page />);
+    await userEvent.click(screen.getByRole("tab", { name: "Tracciabilità" }));
+    const rules = screen.getByRole("heading", { level: 2, name: "Come si calcolano copertura e percentuale" }).closest("section") ?? document.body;
+    expect(rules).toHaveTextContent(/solo.*ultima run/i);
+    expect(rules).toHaveTextContent(/tipo di test/i);
   });
 });
 

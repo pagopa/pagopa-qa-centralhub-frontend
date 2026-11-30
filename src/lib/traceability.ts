@@ -66,13 +66,19 @@ export function requirementTagOf(code: string): string {
   return `@${code}`;
 }
 
-export function traceCsvUrl(scopeId: string, env?: string | null): string {
-  const qs = env ? `?env=${encodeURIComponent(env)}` : "";
-  return `${API_BASE_URL}/api/v1/test-lifecycle/traceability/${scopeId}/csv${qs}`;
+export function traceCsvUrl(testObjectId: string): string {
+  return `${API_BASE_URL}/api/v1/test-lifecycle/traceability/${testObjectId}/csv`;
 }
 
 /** Requirement-shaped tag: `<prefix>_BRD_<NN>` or `<prefix>_SRS_<NN>`. */
 export const REQUIREMENT_TAG_RE = /^[A-Za-z0-9]+-\d+_(BRD|SRS)_\d{2,}$/i;
+
+const CODE_RE = /^([A-Za-z0-9]+-\d+)_(BRD|SRS)_(\d{2,})$/i;
+
+/** The initiative a standard requirement code belongs to (`PFM-1_BRD_03` -> `PFM-1`), else null. */
+export function initiativeOf(code: string): string | null {
+  return CODE_RE.exec(code.trim())?.[1] ?? null;
+}
 
 export const IMPORTANCES: TlImportance[] = ["must", "should", "could", "wont"];
 export const COVERAGE_ORDER: TlCoverageState[] = ["covered", "planned", "hollow", "none"];

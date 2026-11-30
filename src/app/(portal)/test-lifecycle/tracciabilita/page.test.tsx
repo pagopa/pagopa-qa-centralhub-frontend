@@ -20,17 +20,17 @@ beforeEach(() => {
 });
 
 describe("traceability cards page", () => {
-  it("renders a card per initiative", () => {
+  it("renders one card per test object", () => {
     render(<Page />);
     expect(screen.getByRole("heading", { name: "Tracciabilità requisiti" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /POS fisici/ })).toBeInTheDocument();
   });
 
-  it("explains how to start when there is no initiative", () => {
+  it("explains how to start when no test object has requirements", () => {
     mocks.state = { data: [], isLoading: false, isError: false };
     render(<Page />);
     expect(
-      screen.getByText("Nessuna iniziativa. Imposta il prefisso requisiti su un ambito per iniziare."),
+      screen.getByText("Nessun test object. Collega un ambito a un test object per iniziare."),
     ).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Vai a Test Lifecycle" })).toHaveAttribute(
       "href",

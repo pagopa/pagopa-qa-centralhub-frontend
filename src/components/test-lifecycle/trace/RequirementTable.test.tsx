@@ -140,5 +140,19 @@ describe("RequirementTable", () => {
     );
     expect(screen.getByText("POSE2E")).toBeInTheDocument();
   });
-});
 
+  it("shows one result badge per environment in the all-environments view", () => {
+    const row = requirement({ env_states: { PROD: "green", UAT: "red" } });
+    render(<RequirementTable requirements={[row]} kind="brd" canEdit={false} envs={["PROD", "UAT"]} />);
+    const button = screen.getByRole("button", { name: /PFM-1_BRD_01/ });
+    expect(within(button).getByText("PROD · Superato")).toBeInTheDocument();
+    expect(within(button).getByText("UAT · Fallito")).toBeInTheDocument();
+    expect(within(button).queryByText("100%")).toBeNull();
+  });
+
+  it("shows an environment without a state as not run", () => {
+    const row = requirement({ env_states: { PROD: "green" } });
+    render(<RequirementTable requirements={[row]} kind="brd" canEdit={false} envs={["PROD", "UAT"]} />);
+    expect(screen.getByText("UAT · Non eseguito")).toBeInTheDocument();
+  });
+});
