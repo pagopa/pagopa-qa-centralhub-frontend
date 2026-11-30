@@ -16,13 +16,12 @@ import {
   ROW_ICON_CLASS,
   SECONDARY_BUTTON_CLASS,
 } from "@/components/ui/formStyles";
-import { useCreateTlScope, useTlScopes, useUpdateTlScope } from "@/hooks/useTestLifecycle";
+import { useCreateTlScope, useTlScopes, useTlTestObjects, useUpdateTlScope } from "@/hooks/useTestLifecycle";
 import { apiErrorBlocked, apiErrorCode, apiErrorMessage } from "@/lib/test-lifecycle";
 import { QaEpicPicker } from "./QaEpicPicker";
-import type { TlReferenceEnv, TlScope } from "@/types/test-lifecycle";
+import type { TlScope } from "@/types/test-lifecycle";
 
 const CODE_PATTERN = /^[A-Za-z][A-Za-z0-9]{1,19}$/;
-const PREFIX_PATTERN = /^[A-Za-z0-9]+-\d+$/;
 const NOT_DELETABLE_HINT = "Ambito con feature pubblicate o PR aperte: non eliminabile";
 
 interface FormState {
@@ -33,14 +32,12 @@ interface FormState {
   owner_team: string;
   jira_qa_epic_key: string;
   jira_component: string;
-  requirement_prefix: string;
-  reference_env: string;
-  requirement_scope_id: string;
+  test_object: string;
 }
 
 const EMPTY: FormState = {
   code: "", name: "", area: "", repo_folder: "", owner_team: "", jira_qa_epic_key: "", jira_component: "",
-  requirement_prefix: "", reference_env: "", requirement_scope_id: "",
+  test_object: "",
 };
 
 const EPIC_ERRORS = new Set(["jira_not_an_epic", "jira_issue_not_found"]);
@@ -54,9 +51,7 @@ function toForm(scope: TlScope): FormState {
     owner_team: scope.owner_team ?? "",
     jira_qa_epic_key: scope.jira_qa_epic_key ?? "",
     jira_component: scope.jira_component ?? "",
-    requirement_prefix: scope.requirement_prefix ?? "",
-    reference_env: scope.reference_env ?? "",
-    requirement_scope_id: scope.requirement_scope_id ?? "",
+    test_object: scope.test_object ?? "",
   };
 }
 
@@ -76,6 +71,7 @@ export function ScopeManagerDialog({
   initialEditScope?: TlScope;
 }) {
   const { data: scopes, isLoading } = useTlScopes();
+  const { data: testObjects } = useTlTestObjects();
   const createScope = useCreateTlScope();
   const updateScope = useUpdateTlScope();
 
@@ -87,8 +83,11 @@ export function ScopeManagerDialog({
   const isPending = mutation.isPending;
   const hasFeatures = editing !== null && editing !== "new" && editing.feature_count > 0;
   const codeValid = CODE_PATTERN.test(form.code.trim());
-  const prefixValid = !form.requirement_prefix.trim() || PREFIX_PATTERN.test(form.requirement_prefix.trim());
-  const canSubmit = !!form.name.trim() && codeValid && prefixValid && !isPending;
+  const canSubmit = !!form.name.trim() && codeValid && !isPending;
+  // the current value stays selectable even if it is not among the candidates any more
+  const testObjectNames = Array.from(
+    new Set([...(testObjects ?? []).map((o) => o.name), ...(form.test_object ? [form.test_object] : [])]),
+  ).sort((a, b) => a.localeCompare(b));
   const blocked = apiErrorBlocked(mutation.error);
 
   const startEdit = (target: TlScope | "new") => {
@@ -113,10 +112,7 @@ export function ScopeManagerDialog({
       owner_team: nullable(form.owner_team),
       jira_qa_epic_key: nullable(form.jira_qa_epic_key)?.toUpperCase() ?? null,
       jira_component: nullable(form.jira_component),
-      requirement_prefix: nullable(form.requirement_prefix),
-      reference_env: (form.reference_env || null) as TlReferenceEnv | null,
-      // a scope is an initiative (it has a prefix) or points to one, never both
-      requirement_scope_id: form.requirement_prefix.trim() ? null : form.requirement_scope_id || null,
+      test_object: nullable(form.test_object),
     };
     if (editing === "new") {
       createScope.mutate({ code: form.code.trim(), ...common }, done);
@@ -236,59 +232,24 @@ export function ScopeManagerDialog({
               <input className={INPUT_CLASS} value={form.jira_component} onChange={set("jira_component")} placeholder="Es. FDR" />
             </label>
             <div className="flex flex-col gap-1 font-mono text-[11px] uppercase text-text-muted">
-              <label htmlFor="tl-scope-prefix">Prefisso requisiti</label>
-              <input
-                id="tl-scope-prefix"
-                className={INPUT_CLASS}
-                value={form.requirement_prefix}
-                onChange={set("requirement_prefix")}
-                placeholder="Es. PFM-1"
-                disabled={form.requirement_scope_id !== ""}
-              />
-              {!prefixValid && (
-                <span className="text-danger normal-case font-sans">Formato non valido (es. PFM-1)</span>
-              )}
-              <span className="normal-case font-sans text-[12px] text-text-dim">
-                Rende l&apos;ambito un&apos;iniziativa nella Tracciabilità: gli ID dei requisiti iniziano con
-                questo prefisso.
-              </span>
-            </div>
-            <div className="flex flex-col gap-1 font-mono text-[11px] uppercase text-text-muted">
-              <label htmlFor="tl-scope-initiative">Iniziativa di tracciabilità</label>
+              <label htmlFor="tl-scope-test-object">A quale test object è collegato questo ambito?</label>
               <select
-                id="tl-scope-initiative"
+                id="tl-scope-test-object"
                 className={INPUT_CLASS}
-                value={form.requirement_scope_id}
-                disabled={form.requirement_prefix.trim() !== ""}
-                onChange={(e) => setForm((prev) => ({ ...prev, requirement_scope_id: e.target.value }))}
+                value={form.test_object}
+                onChange={(e) => setForm((prev) => ({ ...prev, test_object: e.target.value }))}
               >
-                <option value="">Nessuna</option>
-                {(scopes ?? [])
-                  .filter((s) => s.requirement_prefix && (editing === "new" || s.id !== editing?.id))
-                  .map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {`${s.name} (${s.requirement_prefix})`}
-                    </option>
-                  ))}
+                <option value="">Nessuno</option>
+                {testObjectNames.map((name) => (
+                  <option key={name} value={name}>
+                    {name}
+                  </option>
+                ))}
               </select>
               <span className="normal-case font-sans text-[12px] text-text-dim">
-                Gli scenari di questo ambito contano per i requisiti di quell&apos;iniziativa (ad esempio i test e2e
-                dello stesso prodotto). Un ambito è un&apos;iniziativa o punta a una, non entrambe.
+                Più ambiti possono essere collegati allo stesso test object.
               </span>
             </div>
-            <label className="flex flex-col gap-1 font-mono text-[11px] uppercase text-text-muted">
-              Ambiente di riferimento
-              <select
-                className={INPUT_CLASS}
-                value={form.reference_env}
-                onChange={(e) => setForm((prev) => ({ ...prev, reference_env: e.target.value }))}
-              >
-                <option value="">Automatico</option>
-                <option value="DEV">DEV</option>
-                <option value="UAT">UAT</option>
-                <option value="PROD">PROD</option>
-              </select>
-            </label>
             {errorText && (
               <p role="alert" className="text-danger text-[13px]">{errorText}</p>
             )}

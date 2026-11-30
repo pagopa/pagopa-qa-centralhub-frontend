@@ -36,14 +36,17 @@ export function RequirementRow({
   expanded,
   canEdit,
   showScope = false,
+  envs,
   onToggle,
   onEdit,
 }: {
   requirement: TlTraceRequirement;
   expanded: boolean;
   canEdit: boolean;
-  /** Names the scope of each scenario: shown when the initiative includes the scenarios of other scopes. */
+  /** Names the scope of each scenario: shown when several scopes are linked to the test object. */
   showScope?: boolean;
+  /** Shows the result of each of these environments instead of the one chosen (the "Tutti" view). */
+  envs?: string[];
   onToggle: () => void;
   onEdit?: (requirement: TlTraceRequirement) => void;
 }) {
@@ -63,10 +66,21 @@ export function RequirementRow({
         <Badge>{IMPORTANCE_LABEL[r.importance]}</Badge>
         {r.req_type && <Badge>{r.req_type}</Badge>}
         <Badge tone={coverageTone(r.coverage)}>{COVERAGE_LABEL[r.coverage]}</Badge>
-        <span className="flex items-center gap-1 font-mono text-[12px]">
-          <span>{formatPercent(r.result.satisfaction)}</span>
-          <Badge tone={resultTone(r.result.state)}>{RESULT_LABEL[r.result.state]}</Badge>
-        </span>
+        {envs ? (
+          <span className="flex items-center gap-1 font-mono text-[12px]">
+            {envs.map((env) => {
+              const state = r.env_states?.[env] ?? "grey";
+              return (
+                <Badge key={env} tone={resultTone(state)}>{`${env} · ${RESULT_LABEL[state]}`}</Badge>
+              );
+            })}
+          </span>
+        ) : (
+          <span className="flex items-center gap-1 font-mono text-[12px]">
+            <span>{formatPercent(r.result.satisfaction)}</span>
+            <Badge tone={resultTone(r.result.state)}>{RESULT_LABEL[r.result.state]}</Badge>
+          </span>
+        )}
         {r.doc_state === "missing_in_document" && <Badge tone="warning">Non presente nel documento</Badge>}
         {r.doc_state === "changed" && <Badge tone="warning">Cambiato nel documento</Badge>}
         {r.nonstandard_code && <Badge tone="warning">ID non standard</Badge>}

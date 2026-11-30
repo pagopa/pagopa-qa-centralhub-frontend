@@ -140,7 +140,7 @@ export function ApplicationDetailSheet({ applicationId, onClose }: ApplicationDe
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent
         showCloseButton={false}
-        className="fixed inset-y-0 right-0 left-auto top-0 h-full w-full max-w-full translate-x-0 translate-y-0 content-start overflow-y-auto rounded-none rounded-l-xl p-5 sm:max-w-xl"
+        className="fixed inset-y-0 right-0 left-auto top-0 h-full !max-h-none w-full max-w-full translate-x-0 translate-y-0 content-start overflow-y-auto rounded-none rounded-l-xl p-5 sm:max-w-xl"
       >
         <SheetContent applicationId={applicationId} />
         <DialogClose

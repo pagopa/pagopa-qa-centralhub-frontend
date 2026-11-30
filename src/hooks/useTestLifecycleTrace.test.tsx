@@ -4,6 +4,8 @@ import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   useAckTlRequirement,
+  usePatchTlTestObject,
+  useTlTestObjects,
   useAddTlDocument,
   useCreateTlRequirement,
   useDeleteTlRequirement,
@@ -37,34 +39,48 @@ const B = "/api/v1/test-lifecycle";
 describe("traceability hooks", () => {
   beforeEach(() => api.apiClient.mockReset());
 
-  it("loads the initiative cards, with the environment when given", async () => {
+  it("loads the traceability cards, one per test object", async () => {
     api.apiClient.mockResolvedValue([]);
     const { wrapper } = setup();
-    const { result } = renderHook(() => useTlTraceCards("UAT"), { wrapper });
+    const { result } = renderHook(() => useTlTraceCards(), { wrapper });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(api.apiClient).toHaveBeenCalledWith(`${B}/traceability?env=UAT`);
+    expect(api.apiClient).toHaveBeenCalledWith(`${B}/traceability`);
   });
 
-  it("loads the cards without a query string by default", async () => {
-    api.apiClient.mockResolvedValue([]);
-    const { wrapper } = setup();
-    renderHook(() => useTlTraceCards(), { wrapper });
-    await waitFor(() => expect(api.apiClient).toHaveBeenCalledWith(`${B}/traceability`));
-  });
-
-  it("does not load a detail without a scope", () => {
+  it("does not load a detail without a test object", () => {
     const { wrapper } = setup();
     renderHook(() => useTlTraceDetail(undefined), { wrapper });
     expect(api.apiClient).not.toHaveBeenCalled();
   });
 
-  it("loads the detail of a scope", async () => {
-    api.apiClient.mockResolvedValue({ scope_id: "s1" });
+  it("loads the detail of a test object without an environment", async () => {
+    api.apiClient.mockResolvedValue({ test_object_id: "t1" });
     const { wrapper } = setup();
-    renderHook(() => useTlTraceDetail("s1", "PROD"), { wrapper });
-    await waitFor(() =>
-      expect(api.apiClient).toHaveBeenCalledWith(`${B}/traceability/s1?env=PROD`),
-    );
+    renderHook(() => useTlTraceDetail("t1"), { wrapper });
+    await waitFor(() => expect(api.apiClient).toHaveBeenCalledWith(`${B}/traceability/t1`));
+  });
+
+  it("loads the test objects a scope can be linked to", async () => {
+    api.apiClient.mockResolvedValue([{ id: null, name: "POS", scope_count: 0 }]);
+    const { wrapper } = setup();
+    const { result } = renderHook(() => useTlTestObjects(), { wrapper });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(api.apiClient).toHaveBeenCalledWith(`${B}/test-objects`);
+  });
+
+  it("patches a test object and refreshes the traceability data", async () => {
+    api.apiClient.mockResolvedValue({});
+    const { wrapper, invalidate } = setup();
+    const { result } = renderHook(() => usePatchTlTestObject(), { wrapper });
+    await act(async () => {
+      await result.current.mutateAsync({ id: "t1", reference_env: "ALL" });
+    });
+    expect(api.apiClient).toHaveBeenCalledWith(`${B}/test-objects/t1`, {
+      method: "PATCH",
+      body: JSON.stringify({ reference_env: "ALL" }),
+    });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["tl", "trace"] });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["tl", "scopes"] });
   });
 
   it("syncs a document as the signed-in user and refreshes the traceability data", async () => {
@@ -81,17 +97,34 @@ describe("traceability hooks", () => {
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ["tl", "trace"] });
   });
 
-  it("registers a document on a scope", async () => {
+  it("registers a document on a test object", async () => {
     api.apiClient.mockResolvedValue({ id: "d1" });
     const { wrapper } = setup();
     const { result } = renderHook(() => useAddTlDocument(), { wrapper });
     await act(async () => {
-      await result.current.mutateAsync({ scopeId: "s1", kind: "brd", url: "https://x/pages/1/B" });
+      await result.current.mutateAsync({ testObjectId: "t1", kind: "brd", url: "https://x/pages/1/B" });
     });
-    expect(api.apiClient).toHaveBeenCalledWith(`${B}/scopes/s1/documents`, {
+    expect(api.apiClient).toHaveBeenCalledWith(`${B}/test-objects/t1/documents`, {
       method: "POST",
       body: JSON.stringify({ kind: "brd", url: "https://x/pages/1/B", actor_email: "qa@example.com" }),
     });
+  });
+
+  it("sends the initiative with a new document and with a sync when given", async () => {
+    api.apiClient.mockResolvedValue({});
+    const { wrapper } = setup();
+    const add = renderHook(() => useAddTlDocument(), { wrapper }).result;
+    const sync = renderHook(() => useSyncTlDocument(), { wrapper }).result;
+    await act(async () => {
+      await add.current.mutateAsync({ testObjectId: "t1", kind: "srs", url: "u", initiative: "PFM-1" });
+      await sync.current.mutateAsync({ documentId: "d1", initiative: "PFM-1" });
+    });
+    expect(api.apiClient.mock.calls[0][1].body).toBe(
+      JSON.stringify({ kind: "srs", url: "u", actor_email: "qa@example.com", initiative: "PFM-1" }),
+    );
+    expect(api.apiClient.mock.calls[1][1].body).toBe(
+      JSON.stringify({ actor_email: "qa@example.com", initiative: "PFM-1" }),
+    );
   });
 
   it("creates, links, waives, acknowledges and deletes requirements", async () => {
@@ -104,7 +137,7 @@ describe("traceability hooks", () => {
     const del = renderHook(() => useDeleteTlRequirement(), { wrapper }).result;
     await act(async () => {
       await create.current.mutateAsync({
-        scopeId: "s1",
+        testObjectId: "t1",
         data: { kind: "brd", code: "P-1_BRD_01", title: "T", importance: "must" },
       });
       await link.current.mutateAsync({ id: "r1", ids: ["r2"] });
@@ -114,7 +147,7 @@ describe("traceability hooks", () => {
     });
     const calls = api.apiClient.mock.calls.map(([url, init]) => [url, init?.method]);
     expect(calls).toEqual([
-      [`${B}/scopes/s1/requirements`, "POST"],
+      [`${B}/test-objects/t1/requirements`, "POST"],
       [`${B}/requirements/r1/links`, "PUT"],
       [`${B}/requirements/r1/waive`, "PUT"],
       [`${B}/requirements/r1/acknowledge`, "POST"],
@@ -127,29 +160,11 @@ describe("traceability hooks", () => {
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ["tl", "trace"] });
   });
 
-  it("keeps showing the previous detail while another environment loads", async () => {
-    let release: (v: unknown) => void = () => {};
-    api.apiClient.mockResolvedValueOnce({ scope_id: "s1", env: "UAT" });
-    const { wrapper } = setup();
-    const { result, rerender } = renderHook(({ env }) => useTlTraceDetail("s1", env), {
-      wrapper,
-      initialProps: { env: "UAT" },
-    });
-    await waitFor(() => expect(result.current.data).toEqual({ scope_id: "s1", env: "UAT" }));
-    api.apiClient.mockReturnValueOnce(new Promise((resolve) => (release = resolve)));
-    rerender({ env: "PROD" });
-    await waitFor(() => expect(api.apiClient).toHaveBeenLastCalledWith(`${B}/traceability/s1?env=PROD`));
-    expect(result.current.data).toEqual({ scope_id: "s1", env: "UAT" });
-    expect(result.current.isLoading).toBe(false);
-    release({ scope_id: "s1", env: "PROD" });
-    await waitFor(() => expect(result.current.data).toEqual({ scope_id: "s1", env: "PROD" }));
-  });
-
-  it("loads the synchronisations of a scope", async () => {
+  it("loads the synchronisations of a test object", async () => {
     api.apiClient.mockResolvedValue([]);
     const { wrapper } = setup();
-    renderHook(() => useTlSyncs("s1"), { wrapper });
-    await waitFor(() => expect(api.apiClient).toHaveBeenCalledWith(`${B}/scopes/s1/syncs`));
+    renderHook(() => useTlSyncs("t1"), { wrapper });
+    await waitFor(() => expect(api.apiClient).toHaveBeenCalledWith(`${B}/test-objects/t1/syncs`));
   });
 
   it("refreshes the traceability data when a scope is created", async () => {
@@ -157,17 +172,17 @@ describe("traceability hooks", () => {
     const { wrapper, invalidate } = setup();
     const { result } = renderHook(() => useCreateTlScope(), { wrapper });
     await act(async () => {
-      await result.current.mutateAsync({ code: "POS", name: "POS", requirement_prefix: "PFM-1" });
+      await result.current.mutateAsync({ code: "POS", name: "POS", test_object: "POS" });
     });
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ["tl", "trace"] });
   });
 
-  it("refreshes the traceability data when a scope gets a prefix", async () => {
+  it("refreshes the traceability data when a scope is linked to a test object", async () => {
     api.apiClient.mockResolvedValue({});
     const { wrapper, invalidate } = setup();
     const { result } = renderHook(() => useUpdateTlScope(), { wrapper });
     await act(async () => {
-      await result.current.mutateAsync({ id: "s1", requirement_prefix: "PFM-1" });
+      await result.current.mutateAsync({ id: "s1", test_object: "POS" });
     });
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ["tl", "trace"] });
   });

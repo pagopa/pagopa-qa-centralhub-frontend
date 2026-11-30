@@ -16,6 +16,7 @@ export function RequirementTable({
   onEdit,
   focus,
   showScope = false,
+  envs,
 }: {
   requirements: TlTraceRequirement[];
   kind: TlRequirementKind;
@@ -23,8 +24,10 @@ export function RequirementTable({
   onEdit?: (requirement: TlTraceRequirement) => void;
   /** Opens a requirement and scrolls to it; `n` changes on every request so the same row can be asked twice. */
   focus?: { id: string; n: number } | null;
-  /** The initiative includes scenarios of other scopes: name the scope of each scenario. */
+  /** Several scopes feed the test object: name the scope of each scenario. */
   showScope?: boolean;
+  /** Environments to show one result badge each for (the "Tutti" view). */
+  envs?: string[];
 }) {
   const [filters, setFilters] = useState<RequirementFilterState>(NO_FILTERS);
   const [open, setOpen] = useState<Set<string>>(new Set());
@@ -69,6 +72,7 @@ export function RequirementTable({
               expanded={open.has(r.id)}
               canEdit={canEdit}
               showScope={showScope}
+              envs={envs}
               onToggle={() => toggle(r.id)}
               onEdit={onEdit}
             />

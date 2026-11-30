@@ -8,13 +8,26 @@ describe("TraceCard", () => {
     render(<TraceCard card={CARD} />);
     expect(screen.getByRole("link", { name: /POS fisici/ })).toHaveAttribute(
       "href",
-      "/test-lifecycle/tracciabilita/s1",
+      "/test-lifecycle/tracciabilita/t1",
     );
     expect(screen.getByText("PFM-1")).toBeInTheDocument();
     expect(screen.getByText("BRD 14 · SRS 6")).toBeInTheDocument();
     expect(screen.getByText("50%")).toBeInTheDocument();
     expect(screen.getByText("API 4")).toBeInTheDocument();
     expect(screen.queryByText("Da rivedere")).toBeNull();
+  });
+
+  it("shows a chip per initiative, collapsing the rest after three", () => {
+    render(<TraceCard card={{ ...CARD, initiatives: ["PFM-1", "PFM-2", "PFM-3", "PFM-4", "PFM-5"] }} />);
+    expect(screen.getByText("PFM-3")).toBeInTheDocument();
+    expect(screen.queryByText("PFM-4")).toBeNull();
+    expect(screen.getByText("+2")).toBeInTheDocument();
+  });
+
+  it("shows no initiative chip when the test object has no requirements yet", () => {
+    render(<TraceCard card={{ ...CARD, initiatives: [], brd_count: 0, srs_count: 0, readiness: null }} />);
+    expect(screen.getByText("BRD 0 · SRS 0")).toBeInTheDocument();
+    expect(screen.queryByText("PFM-1")).toBeNull();
   });
 
   it("flags findings and an unacknowledged synchronisation", () => {

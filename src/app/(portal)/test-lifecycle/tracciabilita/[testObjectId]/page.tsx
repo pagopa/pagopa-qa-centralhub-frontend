@@ -5,11 +5,12 @@ import { useParams } from "next/navigation";
 import { useState } from "react";
 import { ArrowLeft, Download, FileText, Plus } from "lucide-react";
 import { SECONDARY_BUTTON_CLASS, INPUT_CLASS } from "@/components/ui/formStyles";
-import type { TlTraceRequirement } from "@/types/test-lifecycle";
+import type { TlReferenceEnv, TlTraceRequirement } from "@/types/test-lifecycle";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { DocumentsDialog } from "@/components/test-lifecycle/trace/DocumentsDialog";
 import { LinkSuggestions } from "@/components/test-lifecycle/trace/LinkSuggestions";
 import { RequirementFormDialog } from "@/components/test-lifecycle/trace/RequirementFormDialog";
+import { InitiativeStrip } from "@/components/test-lifecycle/trace/InitiativeStrip";
 import { RadarPanel } from "@/components/test-lifecycle/trace/RadarPanel";
 import { RequirementTable } from "@/components/test-lifecycle/trace/RequirementTable";
 import { CoverageMatrix } from "@/components/test-lifecycle/trace/CoverageMatrix";
@@ -17,23 +18,32 @@ import { SummaryStrip } from "@/components/test-lifecycle/trace/SummaryStrip";
 import { SyncBar, openSyncs, pendingChanges } from "@/components/test-lifecycle/trace/SyncBar";
 import { SyncDiffDialog } from "@/components/test-lifecycle/trace/SyncDiffDialog";
 import { usePermissions } from "@/hooks/usePermissions";
-import { useAckTlSync, useSyncTlDocument, useTlSyncs, useTlTraceDetail } from "@/hooks/useTestLifecycle";
-import { apiErrorMessage } from "@/lib/test-lifecycle";
+import {
+  useAckTlSync,
+  usePatchTlTestObject,
+  useSyncTlDocument,
+  useTlSyncs,
+  useTlTraceDetail,
+} from "@/hooks/useTestLifecycle";
+import { apiErrorCode, apiErrorMessage } from "@/lib/test-lifecycle";
 import { traceCsvUrl } from "@/lib/traceability";
 
 export default function TraceabilityDetailPage() {
-  const { scopeId } = useParams<{ scopeId: string }>();
-  const [env, setEnv] = useState<string | null>(null);
+  const { testObjectId } = useParams<{ testObjectId: string }>();
+  const [initiative, setInitiative] = useState<string | null>(null);
   const [syncingId, setSyncingId] = useState<string | null>(null);
   const [syncError, setSyncError] = useState<string | null>(null);
+  // the document whose last sync needs an initiative from the user
+  const [initiativeNeeded, setInitiativeNeeded] = useState<string | null>(null);
   const [diffOpen, setDiffOpen] = useState(false);
   const [docsOpen, setDocsOpen] = useState(false);
   // undefined = closed, null = new requirement, otherwise the edited one
   const [tab, setTab] = useState("brd");
   const [focus, setFocus] = useState<{ id: string; n: number } | null>(null);
   const [form, setForm] = useState<TlTraceRequirement | null | undefined>(undefined);
-  const { data: detail, isLoading, isError } = useTlTraceDetail(scopeId, env);
-  const syncs = useTlSyncs(scopeId);
+  const { data: detail, isLoading, isError } = useTlTraceDetail(testObjectId);
+  const patchTestObject = usePatchTlTestObject();
+  const syncs = useTlSyncs(testObjectId);
   const sync = useSyncTlDocument();
   const ack = useAckTlSync();
   const { can } = usePermissions();
@@ -44,20 +54,51 @@ export default function TraceabilityDetailPage() {
   }
   if (isLoading || !detail) return <p className="text-text-muted text-[13px]">Caricamento…</p>;
 
-  const shownEnv = env ?? detail.env;
   const contributing = detail.contributing_scopes ?? [];
-  const brds = detail.requirements.filter((r) => r.kind === "brd");
-  const srs = detail.requirements.filter((r) => r.kind === "srs");
+  // the chosen initiative only counts while it is still one of several (a refresh can remove it)
+  const activeInitiative =
+    detail.initiative_summaries.length > 1 &&
+    detail.initiative_summaries.some((s) => s.initiative === initiative)
+      ? initiative
+      : null;
+  const inScope = activeInitiative
+    ? detail.requirements.filter((r) => r.initiative === activeInitiative)
+    : detail.requirements;
+  // the links of an SRS can reach BRDs of any initiative of the test object
+  const allBrds = detail.requirements.filter((r) => r.kind === "brd");
+  // while a change is being saved the select shows it, instead of snapping back to the old value
+  const shownEnv = patchTestObject.isPending
+    ? (patchTestObject.variables?.reference_env ?? null)
+    : detail.reference_env;
+  const brds = inScope.filter((r) => r.kind === "brd");
+  const srs = inScope.filter((r) => r.kind === "srs");
+  // "Tutti" shows the result of each environment, when there is more than one to compare
+  const allEnvs =
+    detail.reference_env === "ALL" && detail.environments_available.length > 1
+      ? detail.environments_available
+      : undefined;
 
-  const handleSync = async (documentId: string) => {
+  const handleSync = async (documentId: string, initiative?: string): Promise<boolean> => {
     setSyncError(null);
+    setInitiativeNeeded(null);
     setSyncingId(documentId);
     try {
-      await sync.mutateAsync({ documentId });
+      await sync.mutateAsync({ documentId, ...(initiative ? { initiative } : {}) });
+      return true;
     } catch (error) {
       setSyncError(apiErrorMessage(error) ?? "Sincronizzazione non riuscita.");
+      if (["initiative_required", "initiative_mismatch"].includes(apiErrorCode(error) ?? "")) {
+        setInitiativeNeeded(documentId);
+      }
+      return false;
     } finally {
       setSyncingId(null);
+    }
+  };
+
+  const handleSyncAll = async () => {
+    for (const doc of detail.documents) {
+      if (!(await handleSync(doc.id))) break; // the error stays on screen for the document that failed
     }
   };
 
@@ -69,6 +110,7 @@ export default function TraceabilityDetailPage() {
   const showRequirement = (id: string) => {
     const target = detail.requirements.find((r) => r.id === id);
     if (!target) return;
+    setInitiative(null); // the requirement may belong to an initiative that is filtered out
     setTab(target.kind);
     setFocus((prev) => ({ id, n: (prev?.n ?? 0) + 1 }));
   };
@@ -81,10 +123,9 @@ export default function TraceabilityDetailPage() {
             <ArrowLeft size={14} aria-hidden /> Tracciabilità
           </Link>
           <h1 className="text-xl font-semibold text-text">{detail.name}</h1>
-          <span className="font-mono text-[12px] text-text-dim">{detail.prefix}</span>
           {contributing.length > 0 && (
             <span className="text-[12px] text-text-muted">
-              {`Include gli scenari di: ${contributing.map((c) => c.name).join(", ")}`}
+              {`Ambiti collegati: ${contributing.map((c) => c.name).join(", ")}`}
             </span>
           )}
         </div>
@@ -94,17 +135,26 @@ export default function TraceabilityDetailPage() {
             <select
               className={INPUT_CLASS}
               value={shownEnv ?? ""}
-              disabled={detail.environments_available.length === 0}
-              onChange={(e) => setEnv(e.target.value || null)}
+              disabled={!canEdit || patchTestObject.isPending}
+              onChange={(e) =>
+                patchTestObject.mutate({
+                  id: testObjectId,
+                  reference_env: (e.target.value || null) as TlReferenceEnv | null,
+                })
+              }
             >
-              {detail.environments_available.length === 0 && <option value="">Nessun risultato</option>}
-              {detail.environments_available.map((e) => (
-                <option key={e} value={e}>
-                  {e}
-                </option>
-              ))}
+              <option value="">Automatico</option>
+              <option value="DEV">DEV</option>
+              <option value="UAT">UAT</option>
+              <option value="PROD">PROD</option>
+              <option value="ALL">Tutti</option>
             </select>
           </label>
+          {patchTestObject.error && (
+            <span role="alert" className="max-w-[220px] text-[12px] text-danger">
+              {apiErrorMessage(patchTestObject.error) ?? "Impossibile cambiare l'ambiente."}
+            </span>
+          )}
           {canEdit && (
             <>
               <button type="button" className={SECONDARY_BUTTON_CLASS} onClick={() => setDocsOpen(true)}>
@@ -115,7 +165,7 @@ export default function TraceabilityDetailPage() {
               </button>
             </>
           )}
-          <a href={traceCsvUrl(scopeId, shownEnv)} className={SECONDARY_BUTTON_CLASS}>
+          <a href={traceCsvUrl(testObjectId)} className={SECONDARY_BUTTON_CLASS}>
             <Download size={14} aria-hidden /> Esporta CSV
           </a>
         </div>
@@ -127,7 +177,10 @@ export default function TraceabilityDetailPage() {
         canEdit={canEdit}
         syncingId={syncingId}
         error={syncError}
-        onSync={handleSync}
+        initiativeNeeded={initiativeNeeded}
+        onSync={(id) => void handleSync(id)}
+        onSyncAll={() => void handleSyncAll()}
+        onRetryWithInitiative={(id, initiative) => void handleSync(id, initiative)}
         onOpenDiff={() => setDiffOpen(true)}
       />
       {open.length > 0 && (
@@ -141,22 +194,23 @@ export default function TraceabilityDetailPage() {
         />
       )}
 
-      {canEdit && <LinkSuggestions scopeId={scopeId} requirements={detail.requirements} />}
+      {canEdit && <LinkSuggestions testObjectId={testObjectId} requirements={detail.requirements} />}
       {docsOpen && (
-        <DocumentsDialog scopeId={scopeId} documents={detail.documents} open onClose={() => setDocsOpen(false)} />
+        <DocumentsDialog testObjectId={testObjectId} documents={detail.documents} open onClose={() => setDocsOpen(false)} />
       )}
       {form !== undefined && (
         <RequirementFormDialog
           key={form?.id ?? "new"}
-          scopeId={scopeId}
-          prefix={detail.prefix}
-          brds={brds}
+          testObjectId={testObjectId}
+          prefix={activeInitiative ?? detail.initiatives[0] ?? ""}
+          brds={allBrds}
           requirement={form ?? undefined}
           open
           onClose={() => setForm(undefined)}
         />
       )}
 
+      <InitiativeStrip initiatives={detail.initiative_summaries} selected={activeInitiative} onSelect={setInitiative} />
       <SummaryStrip detail={detail} />
       <CoverageMatrix requirements={detail.requirements} />
 
@@ -167,10 +221,10 @@ export default function TraceabilityDetailPage() {
           <TabsTrigger value="radar">{`Radar (${detail.radar.length})`}</TabsTrigger>
         </TabsList>
         <TabsContent value="brd">
-          <RequirementTable requirements={brds} kind="brd" canEdit={canEdit} onEdit={setForm} focus={focus} showScope={contributing.length > 0} />
+          <RequirementTable requirements={brds} kind="brd" canEdit={canEdit} onEdit={setForm} focus={focus} showScope={contributing.length > 1} envs={allEnvs} />
         </TabsContent>
         <TabsContent value="srs">
-          <RequirementTable requirements={srs} kind="srs" canEdit={canEdit} onEdit={setForm} focus={focus} showScope={contributing.length > 0} />
+          <RequirementTable requirements={srs} kind="srs" canEdit={canEdit} onEdit={setForm} focus={focus} showScope={contributing.length > 1} envs={allEnvs} />
         </TabsContent>
         <TabsContent value="radar">
           <RadarPanel findings={detail.radar} onSelect={showRequirement} />

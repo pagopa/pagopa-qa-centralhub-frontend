@@ -7,7 +7,7 @@ import { addCustomTag } from "@/lib/test-lifecycle";
 import { REQUIREMENT_TAG_RE } from "@/lib/traceability";
 
 /**
- * Adds a requirement of the scope to the scenario as a plain tag (the other tags are untouched)
+ * Adds a requirement of the scope's test object to the scenario as a plain tag (the other tags are untouched)
  * and warns about requirement-shaped tags that match no requirement, which are usually typos.
  */
 export function RequirementPicker({

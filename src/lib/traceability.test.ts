@@ -7,6 +7,7 @@ import {
   formatPercent,
   requirementTagOf,
   resultTone,
+  initiativeOf,
   traceCsvUrl,
 } from "@/lib/traceability";
 
@@ -55,6 +56,18 @@ describe("tag and csv helpers", () => {
 
   it("builds the csv url with an optional environment", () => {
     expect(traceCsvUrl("s1")).toMatch(/\/api\/v1\/test-lifecycle\/traceability\/s1\/csv$/);
-    expect(traceCsvUrl("s1", "UAT")).toMatch(/\/traceability\/s1\/csv\?env=UAT$/);
+  });
+});
+
+describe("initiativeOf", () => {
+  it("reads the initiative of a requirement code, in any case", () => {
+    expect(initiativeOf("PFM-1_BRD_03")).toBe("PFM-1");
+    expect(initiativeOf("pfm-7_srs_12")).toBe("pfm-7");
+  });
+
+  it("is null for something that is not a standard code", () => {
+    expect(initiativeOf("BRD_01")).toBeNull();
+    expect(initiativeOf("PFM-1_BRD_1")).toBeNull();
+    expect(initiativeOf("")).toBeNull();
   });
 });
