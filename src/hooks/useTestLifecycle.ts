@@ -9,6 +9,7 @@ import type {
   TlDeleteResult,
   TlCommentCreate,
   TlFeatureCreate,
+  TlFeatureImportCreate,
   TlFeatureDetail,
   TlFeatureFilters,
   TlFeatureListItem,
@@ -18,7 +19,9 @@ import type {
   TlGherkinValidateResult,
   TlGitStatus,
   TlGitSyncSummary,
+  TlImportFileSource,
   TlImportGitResult,
+  TlImportPreview,
   TlHistoryItem,
   TlAdoptResult,
   TlIssue,
@@ -157,6 +160,33 @@ export function useCreateTlFeature() {
   return useMutation({
     mutationFn: (data: TlFeatureCreate) =>
       apiClient<TlFeatureDetail>(`${BASE}/features`, {
+        method: "POST",
+        body: JSON.stringify({ ...data, actor_email: actor }),
+      }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["tl", "features"] });
+      qc.invalidateQueries({ queryKey: ["tl", "scopes"] });
+    },
+  });
+}
+
+export function useTlImportPreview() {
+  const actor = useActorEmail();
+  return useMutation({
+    mutationFn: (data: TlImportFileSource & { scope_id: string }) =>
+      apiClient<TlImportPreview>(`${BASE}/features/import-preview`, {
+        method: "POST",
+        body: JSON.stringify({ ...data, actor_email: actor }),
+      }),
+  });
+}
+
+export function useCreateTlFeatureFromFile() {
+  const qc = useQueryClient();
+  const actor = useActorEmail();
+  return useMutation({
+    mutationFn: (data: TlFeatureImportCreate) =>
+      apiClient<TlImportGitResult>(`${BASE}/features/import`, {
         method: "POST",
         body: JSON.stringify({ ...data, actor_email: actor }),
       }),
@@ -770,6 +800,18 @@ export function useImportTlGit() {
         body: JSON.stringify({ actor_email: actor, lock_version: lockVersion, url }),
       }),
     onSuccess: (_d, vars) => invalidate(vars.featureId),
+  });
+}
+
+/** Whether a file already exists at `path` on the base branch (a warning, never a block). */
+export function useTlPathCheck(featureId: string, path: string | null) {
+  return useQuery<{ exists_on_base: boolean }>({
+    queryKey: ["tl", "path-check", featureId, path],
+    queryFn: () =>
+      apiClient<{ exists_on_base: boolean }>(
+        `${BASE}/features/${featureId}/path-check?path=${encodeURIComponent(path ?? "")}`,
+      ),
+    enabled: !!featureId && !!path,
   });
 }
 

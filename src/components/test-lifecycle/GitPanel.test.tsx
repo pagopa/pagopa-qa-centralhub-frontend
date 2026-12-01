@@ -164,4 +164,15 @@ describe("GitPanel import source", () => {
       expect(screen.queryByRole("link", { name: "Confronta su GitHub" })).toBeNull();
     });
   });
+
+  it("shows an uploaded origin", () => {
+    render(
+      <GitPanel
+        feature={feature(rev(), {
+          import_source: { origin: "upload", filename: "a.feature", imported_at: "2026-12-01T10:00:00Z" },
+        })}
+      />,
+    );
+    expect(screen.getByText("Importata da file locale: a.feature")).toBeInTheDocument();
+  });
 });

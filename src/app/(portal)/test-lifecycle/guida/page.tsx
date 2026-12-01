@@ -146,6 +146,20 @@ function Design() {
           (non cambia mai), <Code>@integration</Code> è il test type del file, <Code>@runnable</Code> è lo stato dello scenario usato dalle run, <Code>@positive</Code> è la polarità.
         </p>
       </Section>
+      <Section title="Creare una feature da un file">
+        <p>
+          Se hai già un feature file, crea la feature direttamente da lì: in <strong>Nuova feature</strong> scegli{" "}
+          <strong>Da file</strong> (un file <Code>.feature</Code> sul tuo computer, massimo 1 MB) oppure{" "}
+          <strong>Da Git</strong> (il link al file su GitHub, poi <strong>Leggi</strong>).
+        </p>
+        <ul className="list-disc pl-5 flex flex-col gap-1">
+          <li>Prima di creare, l&apos;hub mostra un&apos;anteprima: quanti scenari importa, i tag che non può importare e se il file ha già l&apos;intestazione <Code># qa-hub:</Code>. Titolo e test type si precompilano dal file e restano modificabili.</li>
+          <li>Se l&apos;intestazione indica una feature già presente nell&apos;hub, la creazione è bloccata e c&apos;è il link a quella feature.</li>
+          <li>Tag e intestazione mancanti li assegna l&apos;hub, come con &quot;Importa da Git&quot;; poi si sistemano nel tab <strong>Scenari</strong> come per ogni feature.</li>
+          <li><strong>Percorso sul repository</strong>: facoltativo. Senza, il file va nella cartella dell&apos;ambito con il nome generato (o, da Git, nel percorso di origine). Si può cambiare dalla scheda della feature finché la bozza non è pubblicata; se il branch di lavoro esiste già, al salvataggio successivo il file viene spostato.</li>
+          <li>Da file non serve Git: il branch di lavoro nasce al primo <strong>Salva tutti</strong> o alla pubblicazione.</li>
+        </ul>
+      </Section>
       <Section title="Importa da Git">
         <p>
           Se il feature file esiste già sul repository (anche su un branch di lavoro), non serve riscriverlo: crea la
@@ -443,7 +457,7 @@ function Faq() {
         </div>
         <div>
           <dt className="font-medium text-text">Ho un feature file già su GitHub: come lo porto nell&apos;hub?</dt>
-          <dd>Se è uno dei file storici, con la <strong>Migrazione</strong>. Se è un file nuovo, magari su un branch, crea la feature e usa <strong>Importa da Git</strong> nel tab Scenari.</dd>
+          <dd>Se è uno dei file storici, con la <strong>Migrazione</strong>. Se è un file nuovo, magari su un branch, usa <strong>Nuova feature</strong> → <strong>Da Git</strong> (o <strong>Da file</strong> se ce l&apos;hai sul computer).</dd>
         </div>
         <div>
           <dt className="font-medium text-text">Perché la mia feature non ha il badge &quot;In esecuzione NRT&quot;?</dt>

@@ -188,6 +188,10 @@ export interface TlFeatureDetail {
   published_revision: TlRevision | null;
   transitions: TransitionCheck[];
   git_path: string | null;
+  /** Repository path chosen before publication (wins over the imported and generated ones). */
+  target_path?: string | null;
+  /** Effective path of the feature file on the repository. */
+  file_path?: string | null;
   open_issues: number;
   jira: TlJiraLink[];
   jira_history: TlJiraHistoryRow[];
@@ -209,15 +213,35 @@ export interface TlImportCleanup {
   note: string | null;
 }
 
+/** Where an imported feature file came from: a Git link, or a file uploaded from the browser. */
 export interface TlImportSource {
-  url: string;
-  branch: string;
-  path: string;
-  blob_sha: string;
+  url?: string;
+  branch?: string;
+  path?: string;
+  blob_sha?: string;
   imported_at: string;
+  /** "upload" for a file read from the user's computer (no url, branch or path). */
+  origin?: "upload";
+  filename?: string;
   /** Only present on features imported before the cleanup PR was removed. */
   cleanup?: TlImportCleanup;
 }
+
+export type TlImportFileSource =
+  | { source: "upload"; filename: string; content: string }
+  | { source: "git"; url: string };
+
+export interface TlImportPreview {
+  title: string;
+  test_type: TlTestType | null;
+  scenarios: string[];
+  ignored_tags: string[];
+  has_header: boolean;
+  source_path: string | null;
+  existing_feature: { id: string; code: string } | null;
+}
+
+export type TlFeatureImportCreate = TlFeatureCreate & TlImportFileSource & { target_path?: string | null };
 
 export interface TlImportGitResult {
   feature: TlFeatureDetail;
@@ -273,6 +297,7 @@ export interface TlFeatureCreate {
 
 export interface TlFeatureUpdate {
   test_type?: TlTestType | null;
+  target_path?: string | null;
   design_owner_id?: string | null;
   reviewer_id?: string | null;
   impl_owner_id?: string | null;
