@@ -99,7 +99,12 @@ export function GitPanel({ feature, disabled = false }: { feature: TlFeatureDeta
         )}
       </dl>
 
-      {source && (
+      {source?.origin === "upload" && (
+        <div className="flex flex-col gap-1 rounded-[var(--radius-sm)] border border-border px-3 py-2 text-[13px]">
+          <span className="text-text">Importata da file locale: {source.filename}</span>
+        </div>
+      )}
+      {source && source.origin !== "upload" && (
         <div className="flex flex-col gap-1 rounded-[var(--radius-sm)] border border-border px-3 py-2 text-[13px]">
           <span className="text-text">
             Importata da{" "}

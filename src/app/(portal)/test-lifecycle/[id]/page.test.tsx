@@ -69,6 +69,7 @@ vi.mock("@/hooks/useTestLifecycle", () => ({
   useRemoveTlScenario: () => ({ mutateAsync: mocks.removeScenario }),
   useUpdateTlFeature: () => ({ mutate: vi.fn() }),
   useCreateTlJiraTask: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useTlPathCheck: () => ({ data: undefined }),
   useValidateSteps: () => ({ mutate: mocks.validate }),
   useTlComments: () => ({
     data: mocks.comments ?? [{ id: "c1", revision_id: "r1", scenario_id: "sc1", scenario_tag: "@FDR3_001_01", author: "a", body: "x", resolved: false, created_at: "2026-11-20T10:00:00Z" }],

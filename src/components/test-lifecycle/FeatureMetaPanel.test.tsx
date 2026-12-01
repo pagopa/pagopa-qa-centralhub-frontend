@@ -6,11 +6,16 @@ import type { TlFeatureDetail, TlRevision } from "@/types/test-lifecycle";
 import { FeatureMetaPanel, TITLE_REQUIRED } from "./FeatureMetaPanel";
 import type { RegisterFlush } from "@/lib/test-lifecycle";
 
-const mocks = vi.hoisted(() => ({ mutate: vi.fn(), createTask: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  mutate: vi.fn(),
+  createTask: vi.fn(),
+  pathCheck: { exists_on_base: false } as { exists_on_base: boolean } | undefined,
+}));
 
 vi.mock("@/hooks/useTestLifecycle", () => ({
   useUpdateTlFeature: () => ({ mutate: mocks.mutate }),
   useCreateTlJiraTask: () => ({ mutateAsync: mocks.createTask, isPending: false }),
+  useTlPathCheck: (_id: string, path: string | null) => ({ data: path ? mocks.pathCheck : undefined }),
 }));
 vi.mock("@/hooks/useUsers", () => ({
   useUsers: () => ({
@@ -420,6 +425,51 @@ describe("FeatureMetaPanel", () => {
       fireEvent.change(title, { target: { value: "   " } });
       await userEvent.click(screen.getByRole("button", { name: "Metadati" }));
       expect(within(screen.getByTestId("meta-summary")).getByText(TITLE_REQUIRED)).toBeInTheDocument();
+    });
+  });
+
+  describe("repository path", () => {
+    const GENERATED = "features/fdr3/FEAT_001_FdR3_Pagamento.feature";
+
+    it("edits the repository path while not published", async () => {
+      renderPanel({ feat: { target_path: null, file_path: GENERATED } });
+      const input = screen.getByLabelText("Percorso sul repository");
+      expect(input).toHaveValue("");
+      expect(input).toHaveAttribute("placeholder", GENERATED);
+      await userEvent.type(input, " src/x/b.feature ");
+      fireEvent.blur(input);
+      expect(mocks.mutate).toHaveBeenLastCalledWith(
+        { id: "f1", target_path: "src/x/b.feature" },
+        expect.anything(),
+      );
+    });
+
+    it("clears the chosen path back to the default", async () => {
+      renderPanel({ feat: { target_path: "src/x/b.feature", file_path: "src/x/b.feature" } });
+      const input = screen.getByLabelText("Percorso sul repository");
+      expect(input).toHaveValue("src/x/b.feature");
+      await userEvent.clear(input);
+      fireEvent.blur(input);
+      expect(mocks.mutate).toHaveBeenLastCalledWith({ id: "f1", target_path: null }, expect.anything());
+    });
+
+    it("does not save an unchanged path", () => {
+      renderPanel({ feat: { target_path: "src/x/b.feature", file_path: "src/x/b.feature" } });
+      fireEvent.blur(screen.getByLabelText("Percorso sul repository"));
+      expect(mocks.mutate).not.toHaveBeenCalled();
+    });
+
+    it("shows the path read-only once published", () => {
+      renderPanel({ feat: { git_path: "src/pub/a.feature", file_path: "src/pub/a.feature" } });
+      expect(screen.queryByRole("textbox", { name: "Percorso sul repository" })).not.toBeInTheDocument();
+      expect(screen.getByText("src/pub/a.feature")).toBeInTheDocument();
+    });
+
+    it("warns when the file already exists on main", () => {
+      mocks.pathCheck = { exists_on_base: true };
+      renderPanel({ feat: { target_path: "src/x/b.feature", file_path: "src/x/b.feature" } });
+      expect(screen.getByText("Esiste già un file con questo percorso su main.")).toBeInTheDocument();
+      mocks.pathCheck = { exists_on_base: false };
     });
   });
 });

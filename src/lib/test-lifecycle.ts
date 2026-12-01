@@ -144,6 +144,17 @@ export function apiErrorReasons(err: unknown): string[] {
   return Array.isArray(reasons) ? reasons.filter((r): r is string => typeof r === "string") : [];
 }
 
+/** Messages of a request validation error (FastAPI's 422 `detail` list), without Pydantic's prefix. */
+export function validationMessages(err: unknown): string[] {
+  if (!(err instanceof ApiError)) return [];
+  const detail = (err.body as { detail?: unknown } | null | undefined)?.detail;
+  if (!Array.isArray(detail)) return [];
+  return detail
+    .map((d) => (d && typeof d === "object" ? (d as { msg?: unknown }).msg : null))
+    .filter((m): m is string => typeof m === "string")
+    .map((m) => m.replace(/^Value error, /, ""));
+}
+
 /** True only for a 409 whose detail.code is "stale_lock" (optimistic lock conflict). */
 export function isStaleLockError(err: unknown): boolean {
   return err instanceof ApiError && err.status === 409 && apiErrorCode(err) === "stale_lock";

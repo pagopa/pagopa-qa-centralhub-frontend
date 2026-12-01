@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { ChevronDown, ExternalLink } from "lucide-react";
 import { CARD_CLASS, INPUT_CLASS, SELECT_CLASS } from "@/components/ui/formStyles";
-import { useCreateTlJiraTask, useUpdateTlFeature } from "@/hooks/useTestLifecycle";
+import { useCreateTlJiraTask, useTlPathCheck, useUpdateTlFeature } from "@/hooks/useTestLifecycle";
 import { useDraftSave } from "@/hooks/useDraftSave";
 import { useUsers } from "@/hooks/useUsers";
 import { useStoredFlag } from "@/lib/stored-flag";
@@ -201,6 +201,20 @@ export function FeatureMetaPanel({
     }
   }
 
+  // Repository path: chosen until the feature is published, then it is the published one.
+  const pathEditable = !readOnly && !feature.git_path;
+  const [path, setPath] = useState(feature.target_path ?? "");
+  const [seenPath, setSeenPath] = useState(feature.target_path);
+  if (seenPath !== feature.target_path) {
+    setSeenPath(feature.target_path);
+    setPath(feature.target_path ?? "");
+  }
+  const pathCheck = useTlPathCheck(feature.id, pathEditable ? feature.target_path ?? null : null);
+  const savePath = () => {
+    const next = path.trim() || null;
+    if (next !== (feature.target_path ?? null)) saveFeature({ target_path: next }, pathEditable);
+  };
+
   const saveFeature = (patch: TlFeatureUpdate, allowed = !readOnly) => {
     if (!allowed) return;
     setError(null);
@@ -391,6 +405,31 @@ export function FeatureMetaPanel({
           </select>
         )}
       </Field>
+
+      {pathEditable ? (
+        <div className="flex flex-col gap-1">
+          <Field label="Percorso sul repository">
+            <input
+              className={`${INPUT_CLASS} font-mono text-[13px] normal-case`}
+              value={path}
+              placeholder={feature.target_path ? undefined : feature.file_path ?? undefined}
+              onChange={(e) => setPath(e.target.value)}
+              onBlur={savePath}
+            />
+          </Field>
+          {pathCheck.data?.exists_on_base && (
+            <p role="note" className="text-[12px]" style={{ color: "var(--warning-ink)" }}>
+              Esiste già un file con questo percorso su main.
+            </p>
+          )}
+        </div>
+      ) : (
+        <Field label="Percorso sul repository">
+          <span className="font-mono text-[13px] normal-case text-text break-all">
+            {feature.git_path ?? feature.file_path ?? "—"}
+          </span>
+        </Field>
+      )}
 
       <Field label="Descrizione">
         <textarea
