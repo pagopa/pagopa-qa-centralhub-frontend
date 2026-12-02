@@ -36,15 +36,23 @@ import { MoveFeaturesDialog } from "@/components/test-lifecycle/MoveFeaturesDial
 import { ScenarioCard, type ScenarioCopy } from "@/components/test-lifecycle/ScenarioCard";
 import { TagCleanupNotice } from "@/components/test-lifecycle/TagCleanupNotice";
 import { ScenarioIndex } from "@/components/test-lifecycle/ScenarioIndex";
+import { FreeNumberChoice, needsNumberChoice } from "@/components/test-lifecycle/FreeNumberChoice";
 import { StaleLockBanner } from "@/components/test-lifecycle/StaleLockBanner";
 import { TlDeleteDialog } from "@/components/test-lifecycle/TlDeleteDialog";
-import { useApplyTlRebase, useTlComments, useTlFeature, useTlTransition } from "@/hooks/useTestLifecycle";
+import {
+  useApplyTlRebase,
+  useTlComments,
+  useTlFeature,
+  useTlFreeScenarioNumbers,
+  useTlTransition,
+} from "@/hooks/useTestLifecycle";
 import { usePermissions } from "@/hooks/usePermissions";
 import { useUnsavedGuard } from "@/hooks/useUnsavedGuard";
 import { matchShortcut } from "@/lib/shortcuts";
 import { ShortcutHint } from "@/components/test-lifecycle/ShortcutHint";
 import { useTlRevisionWriter, type TlRevisionWriter } from "@/hooks/useTlRevisionWriter";
 import {
+  apiErrorCode,
   apiErrorMessage,
   apiErrorReasons,
   isStaleLockError,
@@ -363,18 +371,32 @@ function ScenariosTab({
   // Synchronous guard: a double Enter must not create two scenarios.
   const addingRef = useRef(false);
   const [addError, setAddError] = useState<string | null>(null);
+  // null = not chosen: asked only when the feature has gaps left by removed draft scenarios
+  const [pickedNumber, setPickedNumber] = useState<number | null>(null);
+  const freeNumbers = useTlFreeScenarioNumbers(featureId, editable);
+  const mustChooseNumber = needsNumberChoice(freeNumbers.data, pickedNumber);
   const scenarios = [...revision.scenarios].sort((a, b) => a.position - b.position);
 
   const add = async () => {
     const title = newTitle.trim();
     if (!title || addingRef.current || writer.stale) return;
+    if (mustChooseNumber) {
+      setAddError("Scegli se riusare un numero libero o proseguire in sequenza.");
+      return;
+    }
     addingRef.current = true;
     setAdding(true);
     setAddError(null);
     try {
-      await writer.addScenario({ title });
+      await writer.addScenario({ title, number: pickedNumber });
       setNewTitle("");
+      setPickedNumber(null);
     } catch (err) {
+      // someone else took the chosen number meanwhile: ask again with the current gaps
+      if (apiErrorCode(err) === "number_not_free") {
+        setPickedNumber(null);
+        void freeNumbers.refetch();
+      }
       if (!(err instanceof StaleDraftError) && !isStaleLockError(err)) setAddError(writeErrorMessage(err));
     } finally {
       addingRef.current = false;
@@ -542,6 +564,17 @@ function ScenariosTab({
       </div>
       {editable && (
         <div className="flex flex-col gap-1">
+          <FreeNumberChoice
+            numbers={freeNumbers.data}
+            value={pickedNumber}
+            onChange={(n) => {
+              setPickedNumber(n);
+              setAddError(null);
+            }}
+            digits={2}
+            what="scenario"
+            className="max-w-md"
+          />
           <div className="flex gap-2">
             <input
               ref={newTitleRef}
@@ -552,7 +585,7 @@ function ScenariosTab({
               onChange={(e) => setNewTitle(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && void add()}
             />
-            <button type="button" className={SECONDARY_BUTTON_CLASS} disabled={adding || writer.stale || !newTitle.trim()} onClick={() => void add()}>
+            <button type="button" className={SECONDARY_BUTTON_CLASS} disabled={adding || writer.stale || !newTitle.trim() || mustChooseNumber} onClick={() => void add()}>
               <Plus size={14} /> Aggiungi scenario
             </button>
           </div>

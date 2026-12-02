@@ -21,6 +21,8 @@ const mocks = vi.hoisted(() => ({
   validate: vi.fn(),
   applyRebase: vi.fn(),
   rebaseView: null as unknown,
+  freeScenarios: { free: [] as number[], next: 3 },
+  refetchFree: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({
@@ -66,6 +68,7 @@ vi.mock("@/hooks/useTestLifecycle", () => ({
   useUpdateTlRevision: () => ({ mutateAsync: mocks.updateRevision }),
   useUpdateTlScenario: () => ({ mutateAsync: mocks.updateScenario }),
   useAddTlScenario: () => ({ mutateAsync: mocks.addScenario }),
+  useTlFreeScenarioNumbers: () => ({ data: mocks.freeScenarios, isLoading: false, refetch: mocks.refetchFree }),
   useRemoveTlScenario: () => ({ mutateAsync: mocks.removeScenario }),
   useUpdateTlFeature: () => ({ mutate: vi.fn() }),
   useCreateTlJiraTask: () => ({ mutateAsync: vi.fn(), isPending: false }),
@@ -125,6 +128,7 @@ describe("FeatureDetailPage", () => {
     for (const m of Object.values(mocks)) if (vi.isMockFunction(m)) m.mockReset();
     mocks.comments = null;
     mocks.featureData = null;
+    mocks.freeScenarios = { free: [], next: 3 };
     mocks.refetch.mockResolvedValue({});
     mocks.updateScenario.mockResolvedValue(sc("sc1", 1, "x"));
     mocks.updateRevision.mockImplementation(async (v: { lock_version: number }) => ({
@@ -280,6 +284,49 @@ describe("FeatureDetailPage", () => {
     await userEvent.type(input, "Nuovo");
     fireEvent.keyDown(input, { key: "Enter", ctrlKey: true });
     await waitFor(() => expect(mocks.addScenario).toHaveBeenCalledTimes(1));
+  });
+
+  it("adds a scenario in sequence without asking when there are no free numbers", async () => {
+    mocks.addScenario.mockResolvedValue(sc("sc3", 3, "Nuovo"));
+    render(<FeatureDetailPage />);
+    expect(screen.queryByLabelText("Numero scenario")).not.toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText("Titolo nuovo scenario"), "Nuovo");
+    await userEvent.click(screen.getByRole("button", { name: /Aggiungi scenario/ }));
+    await waitFor(() => expect(mocks.addScenario).toHaveBeenCalledTimes(1));
+    expect(mocks.addScenario).toHaveBeenCalledWith(expect.objectContaining({ title: "Nuovo", number: null }));
+  });
+
+  it("asks whether to reuse a free scenario number or go on in sequence", async () => {
+    mocks.freeScenarios = { free: [2], next: 4 };
+    mocks.addScenario.mockResolvedValue(sc("sc3", 2, "Nuovo"));
+    render(<FeatureDetailPage />);
+    const choice = screen.getByLabelText("Numero scenario");
+    expect(within(choice).getAllByRole("option").map((o) => o.textContent)).toEqual([
+      "Scegli…",
+      "Riusa il numero libero 02",
+      "Prosegui in sequenza (04)",
+    ]);
+    await userEvent.type(screen.getByLabelText("Titolo nuovo scenario"), "Nuovo");
+    const add = screen.getByRole("button", { name: /Aggiungi scenario/ });
+    expect(add).toBeDisabled();
+    await userEvent.selectOptions(choice, "2");
+    await userEvent.click(add);
+    await waitFor(() => expect(mocks.addScenario).toHaveBeenCalledTimes(1));
+    expect(mocks.addScenario).toHaveBeenCalledWith(expect.objectContaining({ title: "Nuovo", number: 2 }));
+  });
+
+  it("asks again when the chosen scenario number was taken meanwhile", async () => {
+    mocks.freeScenarios = { free: [2], next: 4 };
+    mocks.addScenario.mockRejectedValue(
+      new ApiError(409, { detail: { code: "number_not_free", message: "Il numero 2 non è più libero: scegline un altro." } }),
+    );
+    render(<FeatureDetailPage />);
+    await userEvent.type(screen.getByLabelText("Titolo nuovo scenario"), "Nuovo");
+    await userEvent.selectOptions(screen.getByLabelText("Numero scenario"), "2");
+    await userEvent.click(screen.getByRole("button", { name: /Aggiungi scenario/ }));
+    expect(await screen.findByText("Il numero 2 non è più libero: scegline un altro.")).toBeInTheDocument();
+    expect(mocks.refetchFree).toHaveBeenCalled();
+    expect(screen.getByLabelText("Numero scenario")).toHaveValue("");
   });
 
   it("Comprimi tutti collapses every card and Espandi tutti restores them", async () => {

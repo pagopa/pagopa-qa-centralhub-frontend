@@ -20,11 +20,13 @@ import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import {
   useCreateTlFeature,
   useCreateTlFeatureFromFile,
+  useTlFreeFeatureNumbers,
   useTlImportPreview,
   useTlScopes,
 } from "@/hooks/useTestLifecycle";
 import { useUsers } from "@/hooks/useUsers";
 import {
+  apiErrorCode,
   apiErrorMessage,
   apiErrorReasons,
   defaultTestType,
@@ -32,6 +34,7 @@ import {
   validationMessages,
 } from "@/lib/test-lifecycle";
 import type { TlImportFileSource, TlImportPreview, TlTestType } from "@/types/test-lifecycle";
+import { FreeNumberChoice, needsNumberChoice } from "./FreeNumberChoice";
 import { ImportPreviewBox } from "./ImportPreviewBox";
 
 type Origin = "empty" | "file" | "git";
@@ -112,6 +115,9 @@ function CreateFeatureForm({
   const [preview, setPreview] = useState<TlImportPreview | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
   const [targetPath, setTargetPath] = useState("");
+  // null = not chosen: asked only when the scope has gaps left by deleted features
+  const [pickedNumber, setPickedNumber] = useState<number | null>(null);
+  const freeNumbers = useTlFreeFeatureNumbers(scopeId || undefined);
 
   // Only active users can own a feature (the backend rejects the others).
   const activeUsers = users?.items.filter((u) => u.is_active) ?? [];
@@ -129,7 +135,9 @@ function CreateFeatureForm({
   const pending = createFeature.isPending || createFromFile.isPending;
   const sessionReady = sessionStatus !== "loading" && !!sessionEmail;
   const sourceReady = !fromFile || (!!source && !!preview && !preview.existing_feature);
-  const canSubmit = sessionReady && !!scopeId && !!title.trim() && sourceReady && !pending;
+  const numberReady = !freeNumbers.isLoading && !needsNumberChoice(freeNumbers.data, pickedNumber);
+  const canSubmit =
+    sessionReady && !!scopeId && !!title.trim() && sourceReady && numberReady && !pending;
 
   /** Forgets what was read: a new file, link or origin needs a new preview. */
   // Each new file, link or origin starts a new request: a preview of an older one is dropped.
@@ -190,6 +198,13 @@ function CreateFeatureForm({
       title: title.trim(),
       design_owner_id: ownerId || null,
       test_type: testType || null,
+      number: pickedNumber,
+    };
+    // someone else took the chosen number meanwhile: ask again with the current gaps
+    const onError = (err: unknown) => {
+      if (apiErrorCode(err) !== "number_not_free") return;
+      setPickedNumber(null);
+      void freeNumbers.refetch();
     };
     const onSuccess = (featureId: string) => {
       setTitle("");
@@ -197,7 +212,7 @@ function CreateFeatureForm({
       router.push(`/test-lifecycle/${featureId}`);
     };
     if (!fromFile) {
-      createFeature.mutate(base, { onSuccess: (feature) => onSuccess(feature.id) });
+      createFeature.mutate(base, { onSuccess: (feature) => onSuccess(feature.id), onError });
       return;
     }
     if (!source) return;
@@ -206,7 +221,7 @@ function CreateFeatureForm({
     const chosen = path && !(source.source === "git" && path === preview?.source_path) ? path : null;
     createFromFile.mutate(
       { ...base, ...source, target_path: chosen },
-      { onSuccess: (result) => onSuccess(result.feature.id) },
+      { onSuccess: (result) => onSuccess(result.feature.id), onError },
     );
   };
 
@@ -235,13 +250,27 @@ function CreateFeatureForm({
           />
           <label className="flex flex-col gap-1 text-xs text-text-dim">
             Ambito
-            <select className={SELECT_CLASS} value={scopeId} onChange={(e) => setScopeId(e.target.value)}>
+            <select
+              className={SELECT_CLASS}
+              value={scopeId}
+              onChange={(e) => {
+                setScopeId(e.target.value);
+                setPickedNumber(null);
+              }}
+            >
               <option value="">Seleziona un ambito…</option>
               {scopes?.map((s) => (
                 <option key={s.id} value={s.id}>{s.name} ({s.code})</option>
               ))}
             </select>
           </label>
+          <FreeNumberChoice
+            numbers={freeNumbers.data}
+            value={pickedNumber}
+            onChange={setPickedNumber}
+            digits={3}
+            what="feature"
+          />
           {origin === "file" && (
             <label className="flex flex-col gap-1 text-xs text-text-dim">
               Feature file
