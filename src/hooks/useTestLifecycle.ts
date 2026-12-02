@@ -15,6 +15,7 @@ import type {
   TlFeatureListItem,
   TlFeatureNrt,
   TlFeatureUpdate,
+  TlFreeNumbers,
   TlGherkinValidateRequest,
   TlGherkinValidateResult,
   TlGitStatus,
@@ -94,6 +95,15 @@ export function useTlScopes() {
   return useQuery<TlScope[]>({
     queryKey: ["tl", "scopes"],
     queryFn: () => apiClient<TlScope[]>(`${BASE}/scopes`),
+  });
+}
+
+/** Free numbers of a scope for a new feature (under the scopes key: refreshed with them). */
+export function useTlFreeFeatureNumbers(scopeId: string | undefined) {
+  return useQuery<TlFreeNumbers>({
+    queryKey: ["tl", "scopes", scopeId, "free-feature-numbers"],
+    queryFn: () => apiClient<TlFreeNumbers>(`${BASE}/scopes/${scopeId}/free-feature-numbers`),
+    enabled: !!scopeId,
   });
 }
 
@@ -232,6 +242,16 @@ export function useUpdateTlFeature() {
 }
 
 // ── Revisions and scenarios ───────────────────────────────────────────────────
+
+/** Free numbers of a feature for a new scenario (under the feature key: refreshed with it). */
+export function useTlFreeScenarioNumbers(featureId: string | undefined, enabled = true) {
+  return useQuery<TlFreeNumbers>({
+    queryKey: ["tl", "feature", featureId, "free-scenario-numbers"],
+    queryFn: () =>
+      apiClient<TlFreeNumbers>(`${BASE}/features/${featureId}/free-scenario-numbers`),
+    enabled: !!featureId && enabled,
+  });
+}
 
 export function useUpdateTlRevision() {
   const actor = useActorEmail();

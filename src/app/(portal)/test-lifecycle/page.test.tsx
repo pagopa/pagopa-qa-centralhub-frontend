@@ -36,6 +36,7 @@ vi.mock("@/hooks/useUsers", () => ({
 vi.mock("@/hooks/useTestLifecycle", () => ({
   useTlFeatures: mocks.useTlFeatures,
   useMoveTlFeatures: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useTlFreeFeatureNumbers: () => ({ data: undefined, isLoading: false, refetch: vi.fn() }),
   useTlTestObjects: () => ({ data: [], isLoading: false }),
   useTlScopes: () => ({
     data: [

@@ -4,7 +4,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/api";
 import { CreateFeatureDialog } from "./CreateFeatureDialog";
 
-const mocks = vi.hoisted(() => ({ mutate: vi.fn(), preview: vi.fn(), importMutate: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  mutate: vi.fn(),
+  preview: vi.fn(),
+  importMutate: vi.fn(),
+  refetchFree: vi.fn(),
+  free: { free: [] as number[], next: 1 },
+}));
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock("next-auth/react", () => ({
@@ -19,6 +25,11 @@ vi.mock("@/hooks/useTestLifecycle", () => ({
   }),
   useCreateTlFeature: () => ({ mutate: mocks.mutate, isPending: false, isError: false, error: null }),
   useTlImportPreview: () => ({ mutateAsync: mocks.preview, isPending: false }),
+  useTlFreeFeatureNumbers: (scopeId: string | undefined) => ({
+    data: scopeId ? mocks.free : undefined,
+    isLoading: false,
+    refetch: mocks.refetchFree,
+  }),
   useCreateTlFeatureFromFile: () => ({
     mutate: mocks.importMutate,
     isPending: false,
@@ -39,6 +50,8 @@ vi.mock("@/hooks/useUsers", () => ({
 
 describe("CreateFeatureDialog", () => {
   beforeEach(() => {
+    mocks.free = { free: [], next: 1 };
+    mocks.refetchFree.mockReset();
     mocks.mutate.mockReset();
     mocks.importMutate.mockReset();
     mocks.preview.mockReset();
@@ -82,6 +95,48 @@ describe("CreateFeatureDialog", () => {
       expect.objectContaining({ scope_id: "s1", title: "Pagamento", test_type: "api" }),
       expect.anything(),
     );
+  });
+
+  it("does not ask for a number when the scope has no free numbers", async () => {
+    render(<CreateFeatureDialog open onOpenChange={() => {}} defaultScopeId="s1" />);
+    expect(screen.queryByLabelText("Numero feature")).not.toBeInTheDocument();
+    await userEvent.type(screen.getByPlaceholderText("Titolo della feature"), "Pagamento");
+    await userEvent.click(screen.getByRole("button", { name: "Crea feature" }));
+    expect(mocks.mutate).toHaveBeenCalledWith(expect.objectContaining({ number: null }), expect.anything());
+  });
+
+  it("asks whether to reuse a free feature number or go on in sequence", async () => {
+    mocks.free = { free: [2, 5], next: 7 };
+    render(<CreateFeatureDialog open onOpenChange={() => {}} defaultScopeId="s1" />);
+    const choice = screen.getByLabelText("Numero feature");
+    expect(within(choice).getAllByRole("option").map((o) => o.textContent)).toEqual([
+      "Scegli…",
+      "Riusa il numero libero 002",
+      "Riusa il numero libero 005",
+      "Prosegui in sequenza (007)",
+    ]);
+    await userEvent.type(screen.getByPlaceholderText("Titolo della feature"), "Pagamento");
+    const create = screen.getByRole("button", { name: "Crea feature" });
+    expect(create).toBeDisabled();
+    await userEvent.selectOptions(choice, "2");
+    await userEvent.click(create);
+    expect(mocks.mutate).toHaveBeenLastCalledWith(expect.objectContaining({ number: 2 }), expect.anything());
+    await userEvent.selectOptions(choice, "7");
+    await userEvent.click(create);
+    expect(mocks.mutate).toHaveBeenLastCalledWith(expect.objectContaining({ number: 7 }), expect.anything());
+  });
+
+  it("asks again when the chosen feature number was taken meanwhile", async () => {
+    mocks.free = { free: [2], next: 4 };
+    mocks.mutate.mockImplementation((_data, opts) =>
+      opts.onError(new ApiError(409, { detail: { code: "number_not_free", message: "x" } })),
+    );
+    render(<CreateFeatureDialog open onOpenChange={() => {}} defaultScopeId="s1" />);
+    await userEvent.type(screen.getByPlaceholderText("Titolo della feature"), "Pagamento");
+    await userEvent.selectOptions(screen.getByLabelText("Numero feature"), "2");
+    await userEvent.click(screen.getByRole("button", { name: "Crea feature" }));
+    expect(mocks.refetchFree).toHaveBeenCalled();
+    expect(screen.getByLabelText("Numero feature")).toHaveValue("");
   });
 
   it("sends the implied test type and no test type when none applies", async () => {

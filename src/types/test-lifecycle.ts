@@ -294,6 +294,16 @@ export interface TlFeatureCreate {
   title: string;
   design_owner_id?: string | null;
   test_type?: TlTestType | null;
+  /** A free number of the scope (a gap) or the next one; omitted = next in sequence. */
+  number?: number | null;
+}
+
+/** Numbers a new feature (of a scope) or scenario (of a feature) can take. */
+export interface TlFreeNumbers {
+  /** Gaps left by deleted features / removed draft scenarios, ascending. */
+  free: number[];
+  /** The next number in sequence. */
+  next: number;
 }
 
 export interface TlFeatureUpdate {
@@ -324,6 +334,8 @@ export interface TlScenarioCreate {
   title: string;
   kind?: TlScenarioKind;
   polarity?: TlPolarity;
+  /** A free number of the feature (a gap) or the next one; omitted = next in sequence. */
+  number?: number | null;
 }
 
 export interface TlScenarioUpdate {
