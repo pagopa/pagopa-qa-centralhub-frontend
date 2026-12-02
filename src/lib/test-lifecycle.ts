@@ -1,5 +1,7 @@
 import { ApiError } from "@/lib/api";
 import type {
+  TlBlockedFeature,
+  TlBranchSyncState,
   TlFeatureStatus,
   TlJiraCategory,
   TlNrtStatus,
@@ -16,7 +18,7 @@ export const FEATURE_STATUS_LABEL: Record<TlFeatureStatus, string> = {
   in_review: "In review",
   designed: "Progettata",
   implemented: "Implementata",
-  running: "In esecuzione",
+  running: "In esecuzione NRT",
 };
 
 export const FEATURE_STATUS_COLOR: Record<TlFeatureStatus, { color: string; bg: string }> = {
@@ -72,6 +74,8 @@ export const ISSUE_KIND_LABEL: Record<TlIssueKind, string> = {
   new_scenario_from_git: "Nuovo scenario da Git",
   file_deleted: "File eliminato",
   unknown_feature_code: "Codice feature sconosciuto",
+  unmanaged_file: "File non gestito",
+  missing_header: "Intestazione mancante",
   parse_error: "File non leggibile",
   pr_closed_unmerged: "PR chiusa senza merge",
   pr_creation_failed: "Creazione PR fallita",
@@ -108,6 +112,20 @@ function errorDetail(err: unknown): Record<string, unknown> | null {
     : null;
 }
 
+/** The features that block an adaptation (`adapt_blocked` / `scope_code_blocked`), else empty. */
+export function apiErrorBlocked(err: unknown): TlBlockedFeature[] {
+  const detail = errorDetail(err);
+  if (detail?.code !== "adapt_blocked" && detail?.code !== "scope_code_blocked") return [];
+  const list = Array.isArray(detail.blocked) ? detail.blocked : [];
+  return list.flatMap((b): TlBlockedFeature[] => {
+    if (!b || typeof b !== "object") return [];
+    const { feature_id, code, reasons } = b as Record<string, unknown>;
+    return typeof feature_id === "string" && typeof code === "string" && Array.isArray(reasons)
+      ? [{ feature_id, code, reasons: reasons.filter((r): r is string => typeof r === "string") }]
+      : [];
+  });
+}
+
 /** The backend error `detail.code` of an ApiError, or null. */
 export function apiErrorCode(err: unknown): string | null {
   const code = errorDetail(err)?.code;
@@ -126,6 +144,17 @@ export function apiErrorReasons(err: unknown): string[] {
   return Array.isArray(reasons) ? reasons.filter((r): r is string => typeof r === "string") : [];
 }
 
+/** Messages of a request validation error (FastAPI's 422 `detail` list), without Pydantic's prefix. */
+export function validationMessages(err: unknown): string[] {
+  if (!(err instanceof ApiError)) return [];
+  const detail = (err.body as { detail?: unknown } | null | undefined)?.detail;
+  if (!Array.isArray(detail)) return [];
+  return detail
+    .map((d) => (d && typeof d === "object" ? (d as { msg?: unknown }).msg : null))
+    .filter((m): m is string => typeof m === "string")
+    .map((m) => m.replace(/^Value error, /, ""));
+}
+
 /** True only for a 409 whose detail.code is "stale_lock" (optimistic lock conflict). */
 export function isStaleLockError(err: unknown): boolean {
   return err instanceof ApiError && err.status === 409 && apiErrorCode(err) === "stale_lock";
@@ -140,8 +169,85 @@ export function transitionBlockReasons(
   return check && !check.allowed ? check.reasons : [];
 }
 
-/** Mirror of the backend ALLOWED_EXTRA_TAGS (app/services/test_lifecycle/gherkin.py). */
-export const ALLOWED_EXTRA_TAGS = ["runnable", "e2e", "ui", "skip"] as const;
+// ── Tag standard (mirror of backend app/services/test_lifecycle/tags.py) ────────
+
+export const TEST_TYPES = ["integration", "e2e", "api"] as const;
+export type TestType = (typeof TEST_TYPES)[number];
+export const STATUS_TAGS = ["runnable", "skip", "broken"] as const;
+export type StatusTag = (typeof STATUS_TAGS)[number];
+export const FLAKY_TAG = "flaky";
+const POLARITY_TAG_NAMES = ["positive", "negative", "positivo", "negativo"] as const;
+/** Names with a dedicated control: never accepted as custom tags. */
+export const RESERVED_TAGS: readonly string[] = [...STATUS_TAGS, FLAKY_TAG, ...POLARITY_TAG_NAMES, ...TEST_TYPES];
+
+const CUSTOM_TAG_RE = /^[A-Za-z][A-Za-z0-9_-]{0,49}$/;
+
+/** Replaces the status in place (first status position), drops other status tags, appends if none. */
+export function setStatusTag(tags: string[], status: StatusTag): string[] {
+  const isStatus = (t: string) => (STATUS_TAGS as readonly string[]).includes(t);
+  const first = tags.findIndex(isStatus);
+  if (first === -1) return [...tags, status];
+  return tags.flatMap((t, i) => (i === first ? [status] : isStatus(t) ? [] : [t]));
+}
+
+export function toggleFlaky(tags: string[]): string[] {
+  return tags.includes(FLAKY_TAG) ? tags.filter((t) => t !== FLAKY_TAG) : [...tags, FLAKY_TAG];
+}
+
+export function removeTag(tags: string[], tag: string): string[] {
+  return tags.filter((t) => t !== tag);
+}
+
+/** Adds a custom tag after the existing ones; `error` (Italian) explains a refusal and leaves the tags as they were. */
+export function addCustomTag(tags: string[], raw: string): { tags: string[]; error?: string } {
+  const name = raw.trim().replace(/^@+/, "");
+  if (!name) return { tags, error: "Scrivi il nome del tag" };
+  if (RESERVED_TAGS.includes(name)) {
+    return { tags, error: `@${name} è un tag riservato: usa il controllo dedicato` };
+  }
+  if (!CUSTOM_TAG_RE.test(name)) {
+    return { tags, error: "Tag non valido: lettere, numeri, _ e -, iniziando con una lettera (max 50)" };
+  }
+  return tags.includes(name) ? { tags } : { tags: [...tags, name] };
+}
+
+/** Test type implied by a scope's repository folder (`src/<type>/…`), if any. */
+export function defaultTestType(repoFolder: string | null | undefined): TestType | null {
+  const parts = (repoFolder ?? "").trim().replace(/^\/+|\/+$/g, "").split("/");
+  const type = parts[0] === "src" ? parts[1] : undefined;
+  return (TEST_TYPES as readonly string[]).includes(type ?? "") ? (type as TestType) : null;
+}
+
+// ── Working branch sync ─────────────────────────────────────────────────────────
+
+export const BRANCH_SYNC_STATES = [
+  "no_branch",
+  "branch_missing",
+  "file_missing",
+  "in_sync",
+  "hub_ahead",
+  "repo_ahead",
+  "diverged",
+  "unreachable",
+  "not_configured",
+] as const satisfies readonly TlBranchSyncState[];
+
+export const BRANCH_SYNC_LABEL: Record<TlBranchSyncState, string> = {
+  no_branch: "Nessun branch di lavoro",
+  branch_missing: "Branch da creare",
+  file_missing: "File non ancora sul branch",
+  in_sync: "Allineato al repo",
+  hub_ahead: "Non ancora sul repo",
+  repo_ahead: "Il repo è cambiato",
+  diverged: "Hub e repo sono cambiati",
+  unreachable: "Repo non raggiungibile",
+  not_configured: "Git non configurato",
+};
+
+/** The repository changed since the last sync: the person must accept it or overwrite it. */
+export function needsDecision(state: TlBranchSyncState): boolean {
+  return state === "repo_ahead" || state === "diverged";
+}
 
 export const STALE_LOCK_MESSAGE =
   "La bozza è stata modificata da un altro utente. Ricarica per vedere le modifiche.";
@@ -232,6 +338,7 @@ export function lineDiff(a: string, b: string): DiffLine[] {
 
 const EVENT_LABEL: Record<string, string> = {
   "tl.feature.created": "Feature creata",
+  "tl.feature.moved": "Feature spostata in un altro ambito",
   "tl.feature.updated": "Feature aggiornata",
   "tl.revision.submitted": "Revisione inviata in review",
   "tl.revision.approved": "Revisione approvata",

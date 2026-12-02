@@ -2,12 +2,14 @@ import { useSession } from "next-auth/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api";
 import type {
+  TlBranchSync,
   TlComment,
   TlDeleteKind,
   TlDeletePreview,
   TlDeleteResult,
   TlCommentCreate,
   TlFeatureCreate,
+  TlFeatureImportCreate,
   TlFeatureDetail,
   TlFeatureFilters,
   TlFeatureListItem,
@@ -17,13 +19,19 @@ import type {
   TlGherkinValidateResult,
   TlGitStatus,
   TlGitSyncSummary,
+  TlImportFileSource,
   TlImportGitResult,
+  TlImportPreview,
   TlHistoryItem,
+  TlAdoptResult,
   TlIssue,
+  TlRestoreHeaderResult,
   TlIssueFilters,
   TlJiraLink,
   TlJiraTaskKind,
   TlMigrationDecision,
+  TlMoveRequest,
+  TlMoveResult,
   TlMigrationItem,
   TlMigrationItemFilters,
   TlMigrationOverrides,
@@ -31,9 +39,21 @@ import type {
   TlMigrationSummary,
   TlNrtRunLink,
   TlRebaseSide,
+  TlLinkSuggestion,
+  TlRequirement,
+  TlRequirementCreate,
+  TlRequirementDocument,
+  TlRequirementSyncInfo,
+  TlRequirementUpdate,
+  TlTraceCard,
+  TlTestObject,
+  TlReferenceEnv,
+  TlTraceDetail,
+  TlTraceRequirement,
   TlRebaseView,
   TlStepKeyword,
   TlStepSuggestion,
+  TlTagCleanup,
   TlPreview,
   TlSynopsis,
   TlRevision,
@@ -65,6 +85,7 @@ function useInvalidateFeature() {
       qc.invalidateQueries({ queryKey: ["tl", "preview", featureId] }),
       qc.invalidateQueries({ queryKey: ["tl", "issues"] }),
       qc.invalidateQueries({ queryKey: ["tl", "rebase", featureId] }),
+      qc.invalidateQueries({ queryKey: ["tl", "branch-sync", featureId] }),
     ]);
 }
 
@@ -82,7 +103,12 @@ export function useCreateTlScope() {
   return useMutation({
     mutationFn: (data: TlScopeCreate) =>
       apiClient<TlScope>(`${BASE}/scopes`, { method: "POST", body: JSON.stringify(data) }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["tl", "scopes"] }),
+    // a linked test object shows up in the traceability section
+    onSuccess: () =>
+      Promise.all([
+        qc.invalidateQueries({ queryKey: ["tl", "scopes"] }),
+        qc.invalidateQueries({ queryKey: ["tl", "trace"] }),
+      ]),
   });
 }
 
@@ -91,7 +117,15 @@ export function useUpdateTlScope() {
   return useMutation({
     mutationFn: ({ id, ...data }: { id: string } & TlScopeUpdate) =>
       apiClient<TlScope>(`${BASE}/scopes/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["tl", "scopes"] }),
+    onSuccess: () =>
+      // a new code changes the code and tags of the scope's features too; a new test object
+      // changes what the traceability counts
+      Promise.all([
+        qc.invalidateQueries({ queryKey: ["tl", "scopes"] }),
+        qc.invalidateQueries({ queryKey: ["tl", "trace"] }),
+        qc.invalidateQueries({ queryKey: ["tl", "features"] }),
+        qc.invalidateQueries({ queryKey: ["tl", "feature"] }),
+      ]),
   });
 }
 
@@ -133,6 +167,54 @@ export function useCreateTlFeature() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["tl", "features"] });
       qc.invalidateQueries({ queryKey: ["tl", "scopes"] });
+    },
+  });
+}
+
+export function useTlImportPreview() {
+  const actor = useActorEmail();
+  return useMutation({
+    mutationFn: (data: TlImportFileSource & { scope_id: string }) =>
+      apiClient<TlImportPreview>(`${BASE}/features/import-preview`, {
+        method: "POST",
+        body: JSON.stringify({ ...data, actor_email: actor }),
+      }),
+  });
+}
+
+export function useCreateTlFeatureFromFile() {
+  const qc = useQueryClient();
+  const actor = useActorEmail();
+  return useMutation({
+    mutationFn: (data: TlFeatureImportCreate) =>
+      apiClient<TlImportGitResult>(`${BASE}/features/import`, {
+        method: "POST",
+        body: JSON.stringify({ ...data, actor_email: actor }),
+      }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["tl", "features"] });
+      qc.invalidateQueries({ queryKey: ["tl", "scopes"] });
+    },
+  });
+}
+
+export function useMoveTlFeatures() {
+  const qc = useQueryClient();
+  const actor = useActorEmail();
+  return useMutation({
+    mutationFn: ({ featureIds, targetScopeId }: TlMoveRequest) =>
+      apiClient<TlMoveResult>(`${BASE}/features/move`, {
+        method: "POST",
+        body: JSON.stringify({
+          feature_ids: featureIds,
+          target_scope_id: targetScopeId,
+          actor_email: actor,
+        }),
+      }),
+    onSuccess: (_d, vars) => {
+      qc.invalidateQueries({ queryKey: ["tl", "features"] });
+      qc.invalidateQueries({ queryKey: ["tl", "scopes"] });
+      for (const id of vars.featureIds) qc.invalidateQueries({ queryKey: ["tl", "feature", id] });
     },
   });
 }
@@ -239,15 +321,23 @@ export function useTlTransition() {
       revisionId,
       action,
       note,
+      branchName,
     }: {
       featureId: string;
       revisionId: string;
       action: TlTransitionAction;
       note?: string | null;
+      /** Only for `reopen`: name of the working branch; the backend generates one by default. */
+      branchName?: string | null;
     }) =>
       apiClient<TlFeatureDetail>(`${BASE}/features/${featureId}/revisions/${revisionId}/transitions`, {
         method: "POST",
-        body: JSON.stringify({ action, actor_email: actor, ...(note ? { note } : {}) }),
+        body: JSON.stringify({
+          action,
+          actor_email: actor,
+          ...(note ? { note } : {}),
+          ...(branchName ? { branch_name: branchName } : {}),
+        }),
       }),
     onSuccess: (_d, vars) => invalidate(vars.featureId),
   });
@@ -425,6 +515,33 @@ export function useUpdateTlIssue() {
   });
 }
 
+export function useImportTlIssueFile() {
+  const actor = useActorEmail();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ issueId, scopeCode }: { issueId: string; scopeCode?: string | null }) =>
+      apiClient<TlAdoptResult>(`${BASE}/issues/${issueId}/import`, {
+        method: "POST",
+        body: JSON.stringify({ actor_email: actor, scope_code: scopeCode ?? null }),
+      }),
+    // a feature was created and the question closed: the whole module reloads
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["tl"] }),
+  });
+}
+
+export function useRestoreTlIssueHeader() {
+  const actor = useActorEmail();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ issueId }: { issueId: string }) =>
+      apiClient<TlRestoreHeaderResult>(`${BASE}/issues/${issueId}/restore-header`, {
+        method: "POST",
+        body: JSON.stringify({ actor_email: actor }),
+      }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["tl"] }),
+  });
+}
+
 export function useTlRebase(featureId: string | undefined, revisionId: string | undefined, enabled = true) {
   return useQuery<TlRebaseView>({
     queryKey: ["tl", "rebase", featureId, revisionId],
@@ -475,10 +592,10 @@ export function useCreateTlJiraTask() {
   const actor = useActorEmail();
   const invalidate = useInvalidateFeature();
   return useMutation({
-    mutationFn: ({ featureId, kind }: { featureId: string; kind: TlJiraTaskKind }) =>
+    mutationFn: ({ featureId, kind, epicKey }: { featureId: string; kind: TlJiraTaskKind; epicKey?: string }) =>
       apiClient<TlFeatureDetail>(`${BASE}/features/${featureId}/jira/${kind}-task`, {
         method: "POST",
-        body: JSON.stringify({ actor_email: actor }),
+        body: JSON.stringify(epicKey ? { actor_email: actor, epic_key: epicKey } : { actor_email: actor }),
       }),
     onSuccess: (_d, vars) => invalidate(vars.featureId),
   });
@@ -548,6 +665,32 @@ export function useTlCategoryTags() {
     queryKey: ["tl", "category-tags"],
     queryFn: () => apiClient<string[]>(`${BASE}/category-tags`),
     staleTime: 300_000,
+  });
+}
+
+export function useTlTagCleanup(featureId: string | undefined) {
+  return useQuery<TlTagCleanup>({
+    queryKey: ["tl", "tag-cleanup", featureId],
+    queryFn: () => apiClient<TlTagCleanup>(`${BASE}/features/${featureId}/tag-cleanup`),
+    enabled: !!featureId,
+  });
+}
+
+export function useApplyTlTagCleanup() {
+  const actor = useActorEmail();
+  const qc = useQueryClient();
+  const invalidate = useInvalidateFeature();
+  return useMutation({
+    mutationFn: (featureId: string) =>
+      apiClient<TlFeatureDetail>(`${BASE}/features/${featureId}/tag-cleanup`, {
+        method: "POST",
+        body: JSON.stringify({ actor_email: actor }),
+      }),
+    onSuccess: (_d, featureId) =>
+      Promise.all([
+        invalidate(featureId),
+        qc.invalidateQueries({ queryKey: ["tl", "tag-cleanup", featureId] }),
+      ]),
   });
 }
 
@@ -671,12 +814,60 @@ export function useImportTlGit() {
   });
 }
 
-export function useRetryTlImportCleanup() {
+/** Whether a file already exists at `path` on the base branch (a warning, never a block). */
+export function useTlPathCheck(featureId: string, path: string | null) {
+  return useQuery<{ exists_on_base: boolean }>({
+    queryKey: ["tl", "path-check", featureId, path],
+    queryFn: () =>
+      apiClient<{ exists_on_base: boolean }>(
+        `${BASE}/features/${featureId}/path-check?path=${encodeURIComponent(path ?? "")}`,
+      ),
+    enabled: !!featureId && !!path,
+  });
+}
+
+export function useTlBranchSync(
+  featureId: string | undefined,
+  revisionId: string | undefined,
+  enabled: boolean,
+) {
+  return useQuery<TlBranchSync>({
+    queryKey: ["tl", "branch-sync", featureId, revisionId],
+    queryFn: () =>
+      apiClient<TlBranchSync>(`${BASE}/features/${featureId}/revisions/${revisionId}/git-sync`),
+    enabled: enabled && !!featureId && !!revisionId,
+  });
+}
+
+/** "Salva tutti" towards the repository: one commit of the feature file on the working branch. */
+export function usePushTlBranch() {
   const actor = useActorEmail();
   const invalidate = useInvalidateFeature();
   return useMutation({
-    mutationFn: ({ featureId }: { featureId: string }) =>
-      apiClient<TlFeatureDetail>(`${BASE}/features/${featureId}/import-cleanup`, {
+    mutationFn: ({
+      featureId,
+      revisionId,
+      overwrite = false,
+    }: {
+      featureId: string;
+      revisionId: string;
+      overwrite?: boolean;
+    }) =>
+      apiClient<TlBranchSync>(`${BASE}/features/${featureId}/revisions/${revisionId}/git-sync/push`, {
+        method: "POST",
+        body: JSON.stringify({ actor_email: actor, overwrite }),
+      }),
+    onSuccess: (_d, vars) => invalidate(vars.featureId),
+  });
+}
+
+/** "Accetta dal repo": replaces the draft content with the file on the working branch. */
+export function usePullTlBranch() {
+  const actor = useActorEmail();
+  const invalidate = useInvalidateFeature();
+  return useMutation({
+    mutationFn: ({ featureId, revisionId }: { featureId: string; revisionId: string }) =>
+      apiClient<TlFeatureDetail>(`${BASE}/features/${featureId}/revisions/${revisionId}/git-sync/pull`, {
         method: "POST",
         body: JSON.stringify({ actor_email: actor }),
       }),
@@ -717,5 +908,200 @@ export function useTlDelete(kind: TlDeleteKind) {
       // Lists are refreshed in the background so the dialog can show the result immediately.
       for (const key of ["features", "scopes", "issues"]) void qc.invalidateQueries({ queryKey: ["tl", key] });
     },
+  });
+}
+
+// ── Requirements traceability ─────────────────────────────────────────────────
+
+export function useTlTraceCards() {
+  return useQuery<TlTraceCard[]>({
+    queryKey: ["tl", "trace", "cards"],
+    queryFn: () => apiClient<TlTraceCard[]>(`${BASE}/traceability`),
+  });
+}
+
+export function useTlTraceDetail(testObjectId: string | undefined) {
+  return useQuery<TlTraceDetail>({
+    queryKey: ["tl", "trace", "detail", testObjectId],
+    queryFn: () => apiClient<TlTraceDetail>(`${BASE}/traceability/${testObjectId}`),
+    enabled: !!testObjectId,
+  });
+}
+
+/** The components under test a scope can be linked to. */
+export function useTlTestObjects() {
+  return useQuery<TlTestObject[]>({
+    queryKey: ["tl", "test-objects"],
+    queryFn: () => apiClient<TlTestObject[]>(`${BASE}/test-objects`),
+  });
+}
+
+/** Changes the reference environment of a test object, and/or renames or merges it. */
+export function usePatchTlTestObject() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...data }: { id: string; reference_env?: TlReferenceEnv | null; name?: string }) =>
+      apiClient<TlTestObject>(`${BASE}/test-objects/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify(data),
+      }),
+    onSuccess: () =>
+      Promise.all([
+        qc.invalidateQueries({ queryKey: ["tl", "trace"] }),
+        qc.invalidateQueries({ queryKey: ["tl", "scopes"] }),
+        qc.invalidateQueries({ queryKey: ["tl", "test-objects"] }),
+      ]),
+  });
+}
+
+/** Synchronisations of a test object, newest first; the page offers every one nobody has acknowledged. */
+export function useTlSyncs(testObjectId: string | undefined) {
+  return useQuery<TlRequirementSyncInfo[]>({
+    queryKey: ["tl", "trace", "syncs", testObjectId],
+    queryFn: () => apiClient<TlRequirementSyncInfo[]>(`${BASE}/test-objects/${testObjectId}/syncs`),
+    enabled: !!testObjectId,
+  });
+}
+
+/** The requirements a scope's scenarios can carry (those of its test object), without coverage. */
+export function useTlRequirements(scopeId: string | undefined) {
+  return useQuery<TlRequirement[]>({
+    queryKey: ["tl", "trace", "requirements", scopeId],
+    queryFn: () => apiClient<TlRequirement[]>(`${BASE}/scopes/${scopeId}/requirements`),
+    enabled: !!scopeId,
+  });
+}
+
+export function useTlLinkSuggestions(testObjectId: string | undefined) {
+  return useQuery<TlLinkSuggestion[]>({
+    queryKey: ["tl", "trace", "suggestions", testObjectId],
+    queryFn: () =>
+      apiClient<TlLinkSuggestion[]>(`${BASE}/test-objects/${testObjectId}/link-suggestions`),
+    enabled: !!testObjectId,
+  });
+}
+
+function useInvalidateTrace() {
+  const qc = useQueryClient();
+  return () => qc.invalidateQueries({ queryKey: ["tl", "trace"] });
+}
+
+export function useAddTlDocument() {
+  const actor = useActorEmail();
+  const invalidate = useInvalidateTrace();
+  return useMutation({
+    mutationFn: ({
+      testObjectId,
+      kind,
+      url,
+      initiative,
+    }: {
+      testObjectId: string;
+      kind: "brd" | "srs";
+      url: string;
+      initiative?: string;
+    }) =>
+      apiClient<TlRequirementDocument>(`${BASE}/test-objects/${testObjectId}/documents`, {
+        method: "POST",
+        body: JSON.stringify({ kind, url, actor_email: actor, ...(initiative ? { initiative } : {}) }),
+      }),
+    onSuccess: invalidate,
+  });
+}
+
+export function useSyncTlDocument() {
+  const actor = useActorEmail();
+  const invalidate = useInvalidateTrace();
+  return useMutation({
+    mutationFn: ({ documentId, initiative }: { documentId: string; initiative?: string }) =>
+      apiClient<TlRequirementSyncInfo>(`${BASE}/documents/${documentId}/sync`, {
+        method: "POST",
+        body: JSON.stringify({ actor_email: actor, ...(initiative ? { initiative } : {}) }),
+      }),
+    onSuccess: invalidate,
+  });
+}
+
+export function useDeleteTlDocument() {
+  const invalidate = useInvalidateTrace();
+  return useMutation({
+    mutationFn: ({ documentId }: { documentId: string }) =>
+      apiClient<void>(`${BASE}/documents/${documentId}`, { method: "DELETE" }),
+    onSuccess: invalidate,
+  });
+}
+
+export function useAckTlSync() {
+  const invalidate = useInvalidateTrace();
+  return useMutation({
+    mutationFn: ({ syncId }: { syncId: string }) =>
+      apiClient<TlRequirementSyncInfo>(`${BASE}/syncs/${syncId}/acknowledge`, { method: "POST" }),
+    onSuccess: invalidate,
+  });
+}
+
+export function useCreateTlRequirement() {
+  const invalidate = useInvalidateTrace();
+  return useMutation({
+    mutationFn: ({ testObjectId, data }: { testObjectId: string; data: TlRequirementCreate }) =>
+      apiClient<TlTraceRequirement>(`${BASE}/test-objects/${testObjectId}/requirements`, {
+        method: "POST",
+        body: JSON.stringify(data),
+      }),
+    onSuccess: invalidate,
+  });
+}
+
+export function useUpdateTlRequirement() {
+  const invalidate = useInvalidateTrace();
+  return useMutation({
+    mutationFn: ({ id, data }: { id: string; data: TlRequirementUpdate }) =>
+      apiClient<TlTraceRequirement>(`${BASE}/requirements/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify(data),
+      }),
+    onSuccess: invalidate,
+  });
+}
+
+export function useDeleteTlRequirement() {
+  const invalidate = useInvalidateTrace();
+  return useMutation({
+    mutationFn: ({ id }: { id: string }) =>
+      apiClient<void>(`${BASE}/requirements/${id}`, { method: "DELETE" }),
+    onSuccess: invalidate,
+  });
+}
+
+export function useSetTlRequirementLinks() {
+  const invalidate = useInvalidateTrace();
+  return useMutation({
+    mutationFn: ({ id, ids }: { id: string; ids: string[] }) =>
+      apiClient<TlTraceRequirement>(`${BASE}/requirements/${id}/links`, {
+        method: "PUT",
+        body: JSON.stringify({ ids }),
+      }),
+    onSuccess: invalidate,
+  });
+}
+
+export function useWaiveTlRequirement() {
+  const invalidate = useInvalidateTrace();
+  return useMutation({
+    mutationFn: ({ id, testable, reason }: { id: string; testable: boolean; reason?: string | null }) =>
+      apiClient<TlTraceRequirement>(`${BASE}/requirements/${id}/waive`, {
+        method: "PUT",
+        body: JSON.stringify({ testable, reason }),
+      }),
+    onSuccess: invalidate,
+  });
+}
+
+export function useAckTlRequirement() {
+  const invalidate = useInvalidateTrace();
+  return useMutation({
+    mutationFn: ({ id }: { id: string }) =>
+      apiClient<TlTraceRequirement>(`${BASE}/requirements/${id}/acknowledge`, { method: "POST" }),
+    onSuccess: invalidate,
   });
 }

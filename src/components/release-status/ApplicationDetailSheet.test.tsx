@@ -117,6 +117,13 @@ describe("ApplicationDetailSheet", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
+  it("stays a full-height side sheet: the generic dialog height cap does not apply", () => {
+    render(<ApplicationDetailSheet applicationId="app-1" onClose={vi.fn()} />);
+    const dialog = screen.getByRole("dialog");
+    // the important modifier wins over the cap whatever the order of the generated CSS
+    expect(dialog.className).toContain("!max-h-none");
+  });
+
   it("shows header with name, product, chips, links and current versions", () => {
     render(<ApplicationDetailSheet applicationId="app-1" onClose={vi.fn()} />);
     const dialog = screen.getByRole("dialog");

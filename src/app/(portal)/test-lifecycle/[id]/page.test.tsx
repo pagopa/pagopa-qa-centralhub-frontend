@@ -43,8 +43,15 @@ vi.mock("@/hooks/usePermissions", () => ({ usePermissions: () => ({ can: () => t
 vi.mock("@/hooks/useUsers", () => ({ useUsers: () => ({ data: { items: [] } }) }));
 vi.mock("@/hooks/useTestLifecycle", () => ({
   useTlCategoryTags: () => ({ data: undefined }),
+  useTlRequirements: () => ({ data: undefined }),
+  useTlTagCleanup: () => ({ data: undefined }),
+  useTlScopes: () => ({ data: [{ id: "s1", code: "FdR3", name: "Fondo" }, { id: "s2", code: "WISP", name: "Dismissione WISP" }] }),
+  useMoveTlFeatures: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useTlBranchSync: () => ({ data: undefined }),
+  usePushTlBranch: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  usePullTlBranch: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useApplyTlTagCleanup: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useImportTlGit: () => ({ mutateAsync: vi.fn(), isPending: false }),
-  useRetryTlImportCleanup: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useTlStepSuggestions: () => ({ data: [] }),
   useTlFeature: () => {
     // Re-renders when the test swaps the feature data, like a react-query refetch would.
@@ -62,6 +69,7 @@ vi.mock("@/hooks/useTestLifecycle", () => ({
   useRemoveTlScenario: () => ({ mutateAsync: mocks.removeScenario }),
   useUpdateTlFeature: () => ({ mutate: vi.fn() }),
   useCreateTlJiraTask: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useTlPathCheck: () => ({ data: undefined }),
   useValidateSteps: () => ({ mutate: mocks.validate }),
   useTlComments: () => ({
     data: mocks.comments ?? [{ id: "c1", revision_id: "r1", scenario_id: "sc1", scenario_tag: "@FDR3_001_01", author: "a", body: "x", resolved: false, created_at: "2026-11-20T10:00:00Z" }],
@@ -89,15 +97,15 @@ function sc(id: string, n: number, title: string): TlScenario {
 }
 
 const FEATURE = {
-  id: "f1", code: "FEAT_001_FdR3", number: 1, status: "draft", scope_id: "s1", scope_code: "FdR3",
-  design_owner_id: null, reviewer_id: null, impl_owner_id: null, jira_design_key: null,
+  id: "f1", code: "FEAT_001_FdR3", number: 1, status: "draft", display_status: "draft", is_running: false, scope_id: "s1", scope_code: "FdR3", scope_name: null,
+  design_owner_id: null, reviewer_id: null, impl_owner_id: null, test_type: null, jira_design_key: null,
   jira_impl_key: null, created_by: "a@x.it", created_at: "", updated_at: "",
   working_revision: {
     id: "r1", number: 1, status: "draft", lock_version: 3, title: "Pagamento avviso",
     description: null, background_steps: null, requirements_url: null, product_issue_key: null,
     reverse_engineering: false, design_estimate_days: null, impl_estimate_days: null,
     created_by: "a@x.it", approved_by: null, approved_at: null, created_at: "", updated_at: "",
-    scenarios: [sc("sc1", 1, "Primo"), sc("sc2", 2, "Secondo")], background_errors: [], origin: "hub", pr_number: null, pr_url: null, pr_state: null, pr_error: null, base_stale: false, merged_commit_sha: null,
+    scenarios: [sc("sc1", 1, "Primo"), sc("sc2", 2, "Secondo")], background_errors: [], origin: "hub", pr_number: null, pr_url: null, pr_state: null, pr_error: null, work_branch: null, base_stale: false, merged_commit_sha: null,
   },
   published_revision: null,
   git_path: null,
@@ -144,6 +152,40 @@ describe("FeatureDetailPage", () => {
     await userEvent.click(screen.getByRole("button", { name: "Ricarica" }));
     expect(mocks.refetch).toHaveBeenCalled();
     await waitFor(() => expect(screen.queryByText(STALE_LOCK_MESSAGE)).not.toBeInTheDocument());
+  });
+
+  it("offers Salva tutti on the scenarios of an editable draft", () => {
+    render(<FeatureDetailPage />);
+    expect(screen.getByRole("button", { name: "Salva tutti" })).toBeInTheDocument();
+  });
+
+  it("reopens through the popup passing the branch name the person chose", async () => {
+    mocks.transition.mockResolvedValue({});
+    mocks.featureData = {
+      ...FEATURE,
+      status: "implemented",
+      working_revision: null,
+      published_revision: { ...FEATURE.working_revision!, id: "r9", number: 2, status: "merged" },
+      transitions: FEATURE.transitions.map((t) => (t.action === "reopen" ? { ...t, allowed: true, reasons: [] } : t)),
+    } as TlFeatureDetail;
+    render(<FeatureDetailPage />);
+    await userEvent.click(screen.getByRole("button", { name: "Riapri" }));
+    const dialog = await screen.findByRole("dialog");
+    const field = within(dialog).getByLabelText("Nome del branch");
+    await userEvent.clear(field);
+    await userEvent.type(field, "feature/pos-fix");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Riapri" }));
+    expect(mocks.transition).toHaveBeenCalledWith(
+      expect.objectContaining({ action: "reopen", revisionId: "r9", branchName: "feature/pos-fix" }),
+    );
+  });
+
+  it("moves the feature from the header through the move dialog", async () => {
+    render(<FeatureDetailPage />);
+    await userEvent.click(screen.getByRole("button", { name: "Sposta" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent("FEAT_001_FdR3");
+    expect(within(dialog).getByLabelText("Ambito di arrivo")).toBeInTheDocument();
   });
 
   it("keeps unsaved scenario text when switching tabs", async () => {

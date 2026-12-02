@@ -5,6 +5,7 @@ export type TlFeatureStatus = "draft" | "in_review" | "designed" | "implemented"
 export type TlRevisionStatus = "draft" | "in_review" | "approved" | "merged" | "superseded";
 export type TlScenarioKind = "scenario" | "outline";
 export type TlPolarity = "positivo" | "negativo";
+export type TlTestType = "integration" | "e2e" | "api";
 export type TlTransitionAction =
   | "submit"
   | "approve"
@@ -19,6 +20,8 @@ export type TlIssueKind =
   | "new_scenario_from_git"
   | "file_deleted"
   | "unknown_feature_code"
+  | "unmanaged_file"
+  | "missing_header"
   | "parse_error"
   | "pr_closed_unmerged"
   | "pr_creation_failed"
@@ -38,12 +41,19 @@ export interface TlScope {
   created_at: string;
   updated_at: string;
   feature_count: number;
+  /** Features by status shown (without `running`, which is `running_count`). */
   status_counts: Record<string, number>;
+  running_count: number;
   jira_qa_epic_key: string | null;
   jira_component: string | null;
+  /** The component under test the scope's scenarios count for in the traceability. */
+  test_object_id?: string | null;
+  test_object?: string | null;
   nrt_pass_rate?: number | null;
   /** False when a feature of the scope is published on Git or has an open PR. */
   deletable: boolean;
+  /** Set on a code rename when the migration pull requests could not be refreshed. */
+  alignment_error?: string | null;
 }
 
 export interface TlScopeCreate {
@@ -54,6 +64,8 @@ export interface TlScopeCreate {
   owner_team?: string | null;
   jira_qa_epic_key?: string | null;
   jira_component?: string | null;
+  /** Name of the test object to link the scope to (one of the candidates). */
+  test_object?: string | null;
 }
 
 export interface TlScopeUpdate {
@@ -64,6 +76,7 @@ export interface TlScopeUpdate {
   owner_team?: string | null;
   jira_qa_epic_key?: string | null;
   jira_component?: string | null;
+  test_object?: string | null;
 }
 
 export interface TlExamples {
@@ -116,6 +129,8 @@ export interface TlRevision {
   pr_url: string | null;
   pr_state: TlPrState | null;
   pr_error: string | null;
+  /** Working branch in the central repository (import, reopen, approval); null for a hub-only draft. */
+  work_branch: string | null;
   base_stale: boolean;
   merged_commit_sha: string | null;
 }
@@ -133,11 +148,17 @@ export interface TlFeatureListItem {
   number: number;
   title: string | null;
   status: TlFeatureStatus;
+  /** What the feature is shown as: the phase of the change in progress (else Implementata). */
+  display_status: TlFeatureStatus;
+  /** NRT executes the feature: shown as a badge, whatever the status shown. */
+  is_running: boolean;
   scope_id: string;
   scope_code: string;
+  scope_name: string | null;
   design_owner_id: string | null;
   reviewer_id: string | null;
   impl_owner_id: string | null;
+  test_type: TlTestType | null;
   scenario_count: number;
   updated_at: string;
   /** False when the feature is published on Git or has an open PR. */
@@ -149,11 +170,15 @@ export interface TlFeatureDetail {
   code: string;
   number: number;
   status: TlFeatureStatus;
+  display_status: TlFeatureStatus;
+  is_running: boolean;
   scope_id: string;
   scope_code: string;
+  scope_name: string | null;
   design_owner_id: string | null;
   reviewer_id: string | null;
   impl_owner_id: string | null;
+  test_type: TlTestType | null;
   jira_design_key: string | null;
   jira_impl_key: string | null;
   created_by: string;
@@ -163,6 +188,10 @@ export interface TlFeatureDetail {
   published_revision: TlRevision | null;
   transitions: TransitionCheck[];
   git_path: string | null;
+  /** Repository path chosen before publication (wins over the imported and generated ones). */
+  target_path?: string | null;
+  /** Effective path of the feature file on the repository. */
+  file_path?: string | null;
   open_issues: number;
   jira: TlJiraLink[];
   jira_history: TlJiraHistoryRow[];
@@ -184,14 +213,35 @@ export interface TlImportCleanup {
   note: string | null;
 }
 
+/** Where an imported feature file came from: a Git link, or a file uploaded from the browser. */
 export interface TlImportSource {
-  url: string;
-  branch: string;
-  path: string;
-  blob_sha: string;
+  url?: string;
+  branch?: string;
+  path?: string;
+  blob_sha?: string;
   imported_at: string;
-  cleanup: TlImportCleanup;
+  /** "upload" for a file read from the user's computer (no url, branch or path). */
+  origin?: "upload";
+  filename?: string;
+  /** Only present on features imported before the cleanup PR was removed. */
+  cleanup?: TlImportCleanup;
 }
+
+export type TlImportFileSource =
+  | { source: "upload"; filename: string; content: string }
+  | { source: "git"; url: string };
+
+export interface TlImportPreview {
+  title: string;
+  test_type: TlTestType | null;
+  scenarios: string[];
+  ignored_tags: string[];
+  has_header: boolean;
+  source_path: string | null;
+  existing_feature: { id: string; code: string } | null;
+}
+
+export type TlFeatureImportCreate = TlFeatureCreate & TlImportFileSource & { target_path?: string | null };
 
 export interface TlImportGitResult {
   feature: TlFeatureDetail;
@@ -242,9 +292,12 @@ export interface TlFeatureCreate {
   scope_id: string;
   title: string;
   design_owner_id?: string | null;
+  test_type?: TlTestType | null;
 }
 
 export interface TlFeatureUpdate {
+  test_type?: TlTestType | null;
+  target_path?: string | null;
   design_owner_id?: string | null;
   reviewer_id?: string | null;
   impl_owner_id?: string | null;
@@ -361,7 +414,9 @@ export type TlErrorCode =
   | "not_reviewer"
   | "revision_not_commentable"
   | "scope_code_conflict"
-  | "scope_code_locked"
+  | "scope_code_blocked"
+  | "adapt_blocked"
+  | "migration_in_progress"
   | "git_not_configured"
   | "github_error"
   | "pr_not_allowed"
@@ -395,6 +450,19 @@ export interface TlIssue {
   updated_at: string;
   feature_code: string | null;
   feature_title: string | null;
+}
+
+export interface TlAdoptResult {
+  feature_id: string;
+  code: string;
+  alignment_pending: boolean;
+  pr_url: string | null;
+  pr_error: string | null;
+}
+
+export interface TlRestoreHeaderResult {
+  pr_url: string | null;
+  pr_error: string | null;
 }
 
 export interface TlIssueFilters {
@@ -628,3 +696,285 @@ export interface TlDeleteResult {
 }
 
 export type TlDeleteKind = "feature" | "scope";
+
+/** A scenario that carries test-type tags (they belong to the file). */
+export interface TlTagCleanupRow {
+  scenario_tag: string;
+  tags: string[];
+}
+
+export interface TlTagCleanup {
+  rows: TlTagCleanupRow[];
+  proposed_test_type: TlTestType | null;
+  /** Why the cleanup cannot be applied (disagreeing types); null when it can. */
+  conflict: string | null;
+}
+
+/** Comparison of a draft with its working branch (backend `GET .../git-sync`). */
+export type TlBranchSyncState =
+  | "no_branch"
+  | "branch_missing"
+  | "file_missing"
+  | "in_sync"
+  | "hub_ahead"
+  | "repo_ahead"
+  | "diverged"
+  | "unreachable"
+  | "not_configured";
+
+export interface TlBranchSync {
+  branch: string | null;
+  state: TlBranchSyncState;
+  /** The hub content is not on the repository yet. */
+  hub_unsynced: boolean;
+  /** The file on the branch changed since the last sync. */
+  repo_changed: boolean;
+  compare_url: string | null;
+}
+
+/** A feature that cannot be adapted to another scope (`adapt_blocked`, `scope_code_blocked`). */
+export interface TlBlockedFeature {
+  feature_id: string;
+  code: string;
+  reasons: string[];
+}
+
+export interface TlMoveRequest {
+  featureIds: string[];
+  targetScopeId: string;
+}
+
+export interface TlMoveItem {
+  feature_id: string;
+  old_code: string;
+  new_code: string;
+  old_scope_code: string;
+  new_scope_code: string;
+}
+
+export interface TlMoveResult {
+  moved: TlMoveItem[];
+  skipped: string[];
+  alignment_error: string | null;
+}
+
+
+// ── Requirements traceability ─────────────────────────────────────────────────
+
+/** `null` = automatic (the highest of PROD, UAT, DEV with results); `ALL` = every environment. */
+export type TlReferenceEnv = "DEV" | "UAT" | "PROD" | "ALL";
+
+/** A component under test: `id` is null while no scope or requirement uses it yet. */
+export interface TlTestObject {
+  id: string | null;
+  name: string;
+  scope_count: number;
+  reference_env?: TlReferenceEnv | null;
+}
+export type TlRequirementKind = "brd" | "srs";
+export type TlImportance = "must" | "should" | "could" | "wont";
+export type TlCoverageState = "none" | "planned" | "hollow" | "covered";
+export type TlResultState = "green" | "amber" | "red" | "grey";
+export type TlDocState = "in_sync" | "changed" | "missing_in_document";
+
+export interface TlTraceScenario {
+  scenario_id: string;
+  scenario_tag: string;
+  title: string;
+  feature_id: string;
+  feature_code: string;
+  feature_title: string;
+  feature_status: string;
+  test_type: string | null;
+  status_tag: "runnable" | "skip" | "broken" | "none";
+  flaky: boolean;
+  published: boolean;
+  /** Last result in the selected environment; null = not run. */
+  result: "PASSED" | "FAILED" | "BROKEN" | null;
+  run_id: string | null;
+  run_at: string | null;
+  allure_url: string | null;
+  /** Code of the SRS the scenario is tagged with (rows of a BRD only). */
+  via_srs: string | null;
+  /** The scope holding the scenario (a test object can have several). */
+  scope_code?: string | null;
+}
+
+export interface TlTraceExternal {
+  name: string | null;
+  status: string;
+  run_id: string | null;
+  run_at: string | null;
+  allure_url: string | null;
+}
+
+export interface TlTraceResult {
+  state: TlResultState;
+  satisfaction: number | null;
+  passed: number;
+  total: number;
+  external: TlTraceExternal[];
+}
+
+export interface TlTraceRequirement {
+  id: string;
+  test_object_id: string;
+  document_id: string | null;
+  kind: TlRequirementKind;
+  code: string;
+  /** The initiative the code belongs to (`PFM-1`); null for a non-standard imported id. */
+  initiative: string | null;
+  doc_ref: string | null;
+  title: string;
+  description: string;
+  notes: string;
+  importance: TlImportance;
+  req_type: "F" | "NF" | null;
+  jira_issue: string | null;
+  origin: "document" | "manual";
+  doc_state: TlDocState | null;
+  testable: boolean;
+  waiver_reason: string | null;
+  review_needed: boolean;
+  nonstandard_code: boolean;
+  brd_ids: string[];
+  srs_ids: string[];
+  brd_codes: string[];
+  srs_codes: string[];
+  coverage: TlCoverageState;
+  test_types: string[];
+  scenarios: TlTraceScenario[];
+  result: TlTraceResult;
+  srs_covered: number | null;
+  srs_total: number | null;
+  /** Result state in each environment of the latest runs. */
+  env_states: Record<string, TlResultState>;
+}
+
+export interface TlRadarFinding {
+  kind: string;
+  code: string;
+  requirement_id: string | null;
+  message: string;
+}
+
+export interface TlImportanceCount {
+  total: number;
+  covered_green: number;
+}
+
+export interface TlTraceCard {
+  test_object_id: string;
+  name: string;
+  initiatives: string[];
+  brd_count: number;
+  srs_count: number;
+  /** Share of MUST requirements covered and green; null when there are none. */
+  readiness: number | null;
+  by_importance: Record<TlImportance, TlImportanceCount>;
+  test_types: Record<string, number>;
+  radar_count: number;
+  unacknowledged_sync: boolean;
+  env: string | null;
+}
+
+export interface TlRequirementDocument {
+  id: string;
+  test_object_id: string;
+  kind: "brd" | "srs";
+  /** The initiative of the ids in the document; known after the first sync. */
+  initiative: string | null;
+  url: string;
+  confluence_page_id: string | null;
+  title: string | null;
+  doc_version: number | null;
+  last_synced_at: string | null;
+  last_synced_by: string | null;
+  requirement_count: number;
+}
+
+export interface TlSyncChange {
+  code: string;
+  before: Record<string, unknown>;
+  after: Record<string, unknown>;
+}
+
+export interface TlRequirementSyncInfo {
+  id: string;
+  test_object_id: string;
+  document_id: string | null;
+  actor: string;
+  created_at: string;
+  acknowledged_at: string | null;
+  diff: { added: string[]; changed: TlSyncChange[]; removed: string[] };
+  warnings: string[];
+}
+
+export interface TlContributingScope {
+  id: string;
+  code: string;
+  name: string;
+}
+
+export interface TlInitiativeSummary {
+  initiative: string;
+  brd_count: number;
+  srs_count: number;
+  /** Share of the initiative's testable MUST requirements covered and green. */
+  readiness: number | null;
+  covered: number;
+  must_total: number;
+}
+
+export interface TlTraceDetail extends TlTraceCard {
+  reference_env: TlReferenceEnv | null;
+  initiative_summaries: TlInitiativeSummary[];
+  /** The scopes linked to the test object: their scenarios all count. */
+  contributing_scopes?: TlContributingScope[];
+  environments_available: string[];
+  documents: TlRequirementDocument[];
+  last_sync: TlRequirementSyncInfo | null;
+  requirements: TlTraceRequirement[];
+  radar: TlRadarFinding[];
+}
+
+export interface TlLinkSuggestion {
+  srs_id: string;
+  srs_code: string;
+  brd_id: string;
+  brd_code: string;
+}
+
+export interface TlRequirementCreate {
+  kind: TlRequirementKind;
+  code: string;
+  title: string;
+  description?: string;
+  notes?: string;
+  importance: TlImportance;
+  req_type?: "F" | "NF" | null;
+  jira_issue?: string | null;
+}
+
+export interface TlRequirementUpdate {
+  code?: string;
+  title?: string;
+  description?: string;
+  notes?: string;
+  importance?: TlImportance;
+  req_type?: "F" | "NF" | null;
+  jira_issue?: string | null;
+}
+
+/** A requirement as listed (no coverage or results). */
+export interface TlRequirement {
+  id: string;
+  test_object_id: string;
+  initiative?: string | null;
+  kind: TlRequirementKind;
+  code: string;
+  title: string;
+  importance: TlImportance;
+  origin: "document" | "manual";
+  testable: boolean;
+}

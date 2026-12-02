@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { ChevronDown, ExternalLink } from "lucide-react";
 import { CARD_CLASS, INPUT_CLASS, SELECT_CLASS } from "@/components/ui/formStyles";
-import { useCreateTlJiraTask, useUpdateTlFeature } from "@/hooks/useTestLifecycle";
+import { useCreateTlJiraTask, useTlPathCheck, useUpdateTlFeature } from "@/hooks/useTestLifecycle";
 import { useDraftSave } from "@/hooks/useDraftSave";
 import { useUsers } from "@/hooks/useUsers";
 import { useStoredFlag } from "@/lib/stored-flag";
@@ -14,10 +14,11 @@ import {
   JIRA_CATEGORY_COLOR,
   JIRA_CATEGORY_LABEL,
   safeHttpUrl,
+  TEST_TYPES,
   writeErrorMessage,
   type RegisterFlush,
 } from "@/lib/test-lifecycle";
-import type { TlFeatureDetail, TlFeatureUpdate, TlJiraLink, TlRevision, TlRevisionUpdate } from "@/types/test-lifecycle";
+import type { TlFeatureDetail, TlFeatureUpdate, TlJiraLink, TlRevision, TlRevisionUpdate, TlTestType } from "@/types/test-lifecycle";
 
 type RevisionPatch = Omit<TlRevisionUpdate, "lock_version">;
 
@@ -203,6 +204,20 @@ export function FeatureMetaPanel({
     }
   }
 
+  // Repository path: chosen until the feature is published, then it is the published one.
+  const pathEditable = !readOnly && !feature.git_path;
+  const [path, setPath] = useState(feature.target_path ?? "");
+  const [seenPath, setSeenPath] = useState(feature.target_path);
+  if (seenPath !== feature.target_path) {
+    setSeenPath(feature.target_path);
+    setPath(feature.target_path ?? "");
+  }
+  const pathCheck = useTlPathCheck(feature.id, pathEditable ? feature.target_path ?? null : null);
+  const savePath = () => {
+    const next = path.trim() || null;
+    if (next !== (feature.target_path ?? null)) saveFeature({ target_path: next }, pathEditable);
+  };
+
   const saveFeature = (patch: TlFeatureUpdate, allowed = !readOnly) => {
     if (!allowed) return;
     setError(null);
@@ -375,6 +390,50 @@ export function FeatureMetaPanel({
         )}
       </div>
 
+      <Field label="Test type">
+        {readOnly ? (
+          <span className="font-mono text-[13px] text-text">
+            {feature.test_type ? `@${feature.test_type}` : "Non impostato"}
+          </span>
+        ) : (
+          <select
+            className={SELECT_CLASS}
+            value={feature.test_type ?? ""}
+            onChange={(e) => saveFeature({ test_type: (e.target.value || null) as TlTestType | null })}
+          >
+            <option value="">Nessuno</option>
+            {TEST_TYPES.map((t) => (
+              <option key={t} value={t}>{t}</option>
+            ))}
+          </select>
+        )}
+      </Field>
+
+      {pathEditable ? (
+        <div className="flex flex-col gap-1">
+          <Field label="Percorso sul repository">
+            <input
+              className={`${INPUT_CLASS} font-mono text-[13px] normal-case`}
+              value={path}
+              placeholder={feature.target_path ? undefined : feature.file_path ?? undefined}
+              onChange={(e) => setPath(e.target.value)}
+              onBlur={savePath}
+            />
+          </Field>
+          {pathCheck.data?.exists_on_base && (
+            <p role="note" className="text-[12px]" style={{ color: "var(--warning-ink)" }}>
+              Esiste già un file con questo percorso su main.
+            </p>
+          )}
+        </div>
+      ) : (
+        <Field label="Percorso sul repository">
+          <span className="font-mono text-[13px] normal-case text-text break-all">
+            {feature.git_path ?? feature.file_path ?? "—"}
+          </span>
+        </Field>
+      )}
+
       <div className="flex min-w-0 flex-col gap-1 font-mono text-[11px] uppercase text-text-dim">
         <div className="flex items-center gap-1.5">
           <label htmlFor={descriptionId} className="truncate">Descrizione</label>
@@ -392,6 +451,7 @@ export function FeatureMetaPanel({
             />
           )}
         </div>
+        
         <textarea
           id={descriptionId}
           className="min-h-20 rounded-[var(--radius-sm)] border border-border-strong bg-surface p-2 text-[14px] normal-case text-text outline-none focus:border-accent"

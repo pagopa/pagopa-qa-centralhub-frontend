@@ -1,12 +1,18 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { useNrts, useNrtDetailsScenarios, useNrtsSuites, useFlakyScenarios } from "@/hooks/useNrts";
+import { useNrts, useNrtDetailsScenarios, useNrtsSuites, useFlakyScenarios, useRefreshTicketStatuses } from "@/hooks/useNrts";
 import { useSuites } from "@/hooks/useSuites";
 import NrtsTable from "@/components/nrts/NrtsTable";
 import type { NrtsListObject } from "@/types";
 import { SuiteCard } from "@/components/nrts/SuiteCard";
-import { NRT_PAGE_SIZE } from "@/utils/nrtsCostants";
+import {
+  NRT_PAGE_SIZE,
+  NRT_REVISION_RESULT_OPTIONS,
+  NRT_TICKET_FILTER_ANY_STATUS,
+  NRT_TICKET_STATUS_FILTER_OPTIONS,
+  QG_REVISION_RESULT_OPTIONS,
+} from "@/utils/nrtsCostants";
 import type { RunOrigin } from "@/utils/nrtUtils";
 import { ApiError } from "@/lib/api";
 import { SELECT_CLASS, SECONDARY_BUTTON_CLASS } from "@/components/ui/formStyles";
@@ -36,9 +42,20 @@ export default function OriginNrtsPage({ origin, title, children }: OriginNrtsPa
     isError: hasDetailsError,
   } = useNrtDetailsScenarios(selectedNrtId);
   const [selectedSuite, setSelectedSuite] = useState<string | undefined>("");
+  const [selectedOutcome, setSelectedOutcome] = useState("");
+  const [selectedTicketStatus, setSelectedTicketStatus] = useState("");
+  // The Quality Gate list has no ticket columns, so the ticket status filter is not offered there.
+  const isQualityGate = origin === "QG";
+  const outcomeOptions = isQualityGate ? QG_REVISION_RESULT_OPTIONS : NRT_REVISION_RESULT_OPTIONS;
   const { data: nrtsData, isLoading, error, refetch: refetchNrts, isFetching: isFetchingNrts } = useNrts({
         origin: queryOrigin,
         test_object: selectedSuite,
+        revision_result: selectedOutcome || undefined,
+        // "" = filter off; "any status" = only runs with a ticket; otherwise a Jira status.
+        ticket_status: selectedTicketStatus && selectedTicketStatus !== NRT_TICKET_FILTER_ANY_STATUS
+          ? selectedTicketStatus
+          : undefined,
+        with_tickets: selectedTicketStatus === NRT_TICKET_FILTER_ANY_STATUS ? true : undefined,
         page: page
     });
   const { data: suitesList, isLoading: isLoadingSuites } = useSuites(
@@ -49,6 +66,9 @@ export default function OriginNrtsPage({ origin, title, children }: OriginNrtsPa
   // The backend answers 404 for an empty list, and React Query keeps the previous data when a
   // refetch fails: without this a deleted last run would stay on screen.
   const isEmpty = isEmptyResult(error);
+  // A page past the end (e.g. the last run of a filtered page was just moved out of the filter) is
+  // empty although earlier pages match: go back to the first page instead of showing an empty list.
+  if (isEmpty && page > 1) setPage(1);
   const total = isEmpty ? 0 : nrtsData?.total ?? 0;
   const totalPages = Math.ceil(total / NRT_PAGE_SIZE);
   const [modified, setIsModified] = useState(false);
@@ -57,13 +77,16 @@ export default function OriginNrtsPage({ origin, title, children }: OriginNrtsPa
   });
   const [nrtsWithSelectedDetails, setNrtsWithSelectedDetails] = useState<NrtsListObject[]>([]);
     
-  const isRefreshing = isFetchingNrts || isFetchingSuites;
+  const refreshTicketStatuses = useRefreshTicketStatuses();
+  const isRefreshing = isFetchingNrts || isFetchingSuites || refreshTicketStatuses.isPending;
 
-  function handleRefresh() {
+  async function handleRefresh() {
     // Drop locally cached row edits so the refreshed rows are shown as returned by the backend.
     setNrtsWithSelectedDetails([]);
     setIsModified(false);
-    void Promise.all([refetchNrts(), refetchSuites()]);
+    // Align the ticket statuses with Jira first; a failure (e.g. Jira unavailable) must not block the reload.
+    await refreshTicketStatuses.mutateAsync().catch(() => undefined);
+    await Promise.all([refetchNrts(), refetchSuites()]);
   }
 
   function handleNrtsChange(nrts: NrtsListObject[]) {
@@ -71,12 +94,26 @@ export default function OriginNrtsPage({ origin, title, children }: OriginNrtsPa
   
     }
   
-  function handleSuiteCardClick(testObject: string) {
-      setSelectedSuite((prev) => prev !== testObject ? testObject : undefined);
+  function resetListSelection() {
       setPage(1);
       setSelectedNrtId(undefined);
       setIsModified(false);
       setNrtsWithSelectedDetails([]);
+  }
+
+  function handleSuiteCardClick(testObject: string) {
+      setSelectedSuite((prev) => prev !== testObject ? testObject : undefined);
+      resetListSelection();
+  }
+
+  function handleOutcomeChange(value: string) {
+      setSelectedOutcome(value);
+      resetListSelection();
+  }
+
+  function handleTicketStatusChange(value: string) {
+      setSelectedTicketStatus(value);
+      resetListSelection();
   }
     
     let nrtsToUse =  nrtsWithSelectedDetails.length === 0 ? (isEmpty ? [] : nrtsData?.items ?? []) : nrtsWithSelectedDetails;
@@ -101,7 +138,7 @@ export default function OriginNrtsPage({ origin, title, children }: OriginNrtsPa
 
   // Filter and refresh act on the list: they live in the toolbar of the list card.
   const listToolbar = (
-    <div className="flex items-center gap-2">
+    <div className="flex items-start gap-2">
       <select
         aria-label="Filtra per suite"
         className={`${SELECT_CLASS} w-52`}
@@ -113,9 +150,39 @@ export default function OriginNrtsPage({ origin, title, children }: OriginNrtsPa
           <option key={s} value={s}>{s.toUpperCase()}</option>
         ))}
       </select>
+      <select
+        aria-label="Filtra per esito"
+        className={`${SELECT_CLASS} w-44`}
+        value={selectedOutcome}
+        onChange={(e) => handleOutcomeChange(e.target.value)}
+      >
+        <option value="">Tutti gli esiti</option>
+        {outcomeOptions.map(({ value, label }) => (
+          <option key={value} value={value}>{label}</option>
+        ))}
+      </select>
+      {!isQualityGate && (
+        <div className="flex flex-col gap-1">
+          <select
+            aria-label="Filtra per stato ticket"
+            className={`${SELECT_CLASS} w-52`}
+            value={selectedTicketStatus}
+            onChange={(e) => handleTicketStatusChange(e.target.value)}
+          >
+            <option value="">-</option>
+            <option value={NRT_TICKET_FILTER_ANY_STATUS}>Tutti gli stati</option>
+            {NRT_TICKET_STATUS_FILTER_OPTIONS.map((status) => (
+              <option key={status} value={status}>{status}</option>
+            ))}
+          </select>
+          <span className="px-1 font-mono text-[10px] uppercase tracking-wide text-text-dim">
+            Run collegate a ticket Jira
+          </span>
+        </div>
+      )}
       <button
         type="button"
-        onClick={handleRefresh}
+        onClick={() => void handleRefresh()}
         disabled={isRefreshing}
         aria-label="Aggiorna elenco"
         title="Aggiorna elenco"

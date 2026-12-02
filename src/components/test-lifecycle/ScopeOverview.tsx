@@ -8,7 +8,7 @@ import { useTlScopes } from "@/hooks/useTestLifecycle";
 import { FEATURE_STATUS_COLOR, FEATURE_STATUS_LABEL, formatRate } from "@/lib/test-lifecycle";
 import type { TlFeatureStatus, TlScope } from "@/types/test-lifecycle";
 
-const STATUSES = Object.keys(FEATURE_STATUS_LABEL) as TlFeatureStatus[];
+const STATUSES = (Object.keys(FEATURE_STATUS_LABEL) as TlFeatureStatus[]).filter((s) => s !== "running");
 const NO_AREA = "Senza area";
 const NOT_DELETABLE_HINT = "Ambito con feature pubblicate o PR aperte: non eliminabile";
 
@@ -28,14 +28,20 @@ export function ScopeOverview({
   const canManage = can("manage:tl_scopes") && !!(onEditScope || onDeleteScope);
 
   const groups = useMemo(() => {
-    const byArea = new Map<string, TlScope[]>();
+    // areas that differ only by case or surrounding spaces are the same group (first label wins)
+    const byArea = new Map<string, { label: string; items: TlScope[] }>();
     for (const s of scopes ?? []) {
-      const area = s.area?.trim() || NO_AREA;
-      byArea.set(area, [...(byArea.get(area) ?? []), s]);
+      const label = s.area?.trim() || NO_AREA;
+      const key = label.toLowerCase();
+      const group = byArea.get(key) ?? { label, items: [] };
+      group.items.push(s);
+      byArea.set(key, group);
     }
-    return [...byArea.entries()].sort(([a], [b]) =>
-      a === NO_AREA ? 1 : b === NO_AREA ? -1 : a.localeCompare(b),
-    );
+    return [...byArea.values()]
+      .sort((a, b) =>
+        a.label === NO_AREA ? 1 : b.label === NO_AREA ? -1 : a.label.localeCompare(b.label),
+      )
+      .map((g) => [g.label, g.items] as const);
   }, [scopes]);
 
   if (isError) {
@@ -67,12 +73,12 @@ export function ScopeOverview({
                     }`}
                   >
                     <div className={`flex items-baseline justify-between gap-2 ${canManage ? "pr-14" : ""}`}>
-                      <span className="font-mono font-semibold text-[13px]">{s.code}</span>
+                      <span className="font-semibold text-[13px]">{s.name}</span>
                       <span className="font-mono text-[12px] text-text-muted">
                         {s.feature_count} feature
                       </span>
                     </div>
-                    <span className="text-[13px] text-text-dim">{s.name}</span>
+                    <span className="font-mono text-[12px] text-text-dim">{s.code}</span>
                     {formatRate(s.nrt_pass_rate) && (
                       <span className="font-mono text-[12px] text-text-muted" title="Pass rate NRT sulle ultime run degli scenari">
                         NRT {formatRate(s.nrt_pass_rate)}
@@ -93,6 +99,19 @@ export function ScopeOverview({
                           {FEATURE_STATUS_LABEL[st]} {s.status_counts[st]}
                         </span>
                       ))}
+                      {(s.running_count ?? 0) > 0 && (
+                        <span
+                          className="font-mono rounded-full whitespace-nowrap"
+                          style={{
+                            fontSize: 11,
+                            padding: "2px 8px",
+                            color: FEATURE_STATUS_COLOR.running.color,
+                            background: FEATURE_STATUS_COLOR.running.bg,
+                          }}
+                        >
+                          {FEATURE_STATUS_LABEL.running} {s.running_count}
+                        </span>
+                      )}
                     </div>
                   </button>
                   {canManage && (

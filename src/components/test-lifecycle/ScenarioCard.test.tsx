@@ -1,15 +1,16 @@
 import { useState } from "react";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/api";
 import type { TlScenario } from "@/types/test-lifecycle";
 import { ScenarioCard } from "./ScenarioCard";
 
-const mocks = vi.hoisted(() => ({ validate: vi.fn() }));
+const mocks = vi.hoisted(() => ({ validate: vi.fn(), requirements: undefined as unknown }));
 
 vi.mock("@/hooks/useTestLifecycle", () => ({
   useTlCategoryTags: () => ({ data: undefined }),
+  useTlRequirements: () => ({ data: mocks.requirements }),
   useTlStepSuggestions: () => ({ data: [] }),
   useValidateSteps: () => ({ mutate: mocks.validate }),
 }));
@@ -38,8 +39,51 @@ function renderCard(props: Partial<Parameters<typeof ScenarioCard>[0]> = {}) {
 }
 
 describe("ScenarioCard", () => {
-  beforeEach(() => mocks.validate.mockReset());
+  beforeEach(() => {
+    mocks.validate.mockReset();
+    mocks.requirements = undefined;
+  });
   afterEach(() => vi.useRealTimers());
+
+  it("shows 'Modifiche non salvate' while the text differs from the saved one", async () => {
+    const { onSave } = renderCard();
+    expect(screen.queryByText("Modifiche non salvate")).toBeNull();
+    await userEvent.type(screen.getByLabelText("Titolo scenario"), " bis");
+    expect(screen.getByText("Modifiche non salvate")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Salva" }));
+    expect(onSave).toHaveBeenCalled();
+    await waitFor(() => expect(screen.queryByText("Modifiche non salvate")).toBeNull());
+  });
+
+  it("lets the user pick a requirement of the initiative as a tag, keeping the other tags", async () => {
+    mocks.requirements = [{ id: "b3", code: "PFM-1_BRD_03", title: "Avvio pagamento", kind: "brd" }];
+    const onSave = vi.fn().mockResolvedValue(undefined);
+    render(
+      <ScenarioCard
+        scenario={scenario({ extra_tags: ["runnable", "custom"] })}
+        scopeId="s1"
+        readOnly={false}
+        onSave={onSave}
+      />,
+    );
+    await userEvent.type(screen.getByLabelText("Aggiungi requisito"), "PFM-1_BRD_03");
+    await waitFor(() =>
+      expect(onSave).toHaveBeenCalledWith(
+        expect.objectContaining({ extra_tags: ["runnable", "custom", "PFM-1_BRD_03"] }),
+      ),
+    );
+  });
+
+  it("offers no requirement picker without a scope or without requirements", () => {
+    mocks.requirements = [{ id: "b3", code: "PFM-1_BRD_03", title: "Avvio pagamento", kind: "brd" }];
+    renderCard();
+    expect(screen.queryByLabelText("Aggiungi requisito")).toBeNull();
+  });
+
+  it("shows no unsaved badge when read-only", () => {
+    renderCard({ readOnly: true });
+    expect(screen.queryByText("Modifiche non salvate")).toBeNull();
+  });
 
   it("links the saved detail only when it is an http(s) URL", () => {
     renderCard({ readOnly: true, scenario: scenario({ detail_link: "https://docs.example.test/req#3" }) });
@@ -179,6 +223,12 @@ describe("ScenarioCard", () => {
       expect(screen.queryAllByRole("radio")).toHaveLength(0);
       expect(screen.getByRole("group", { name: "Tipo" })).toHaveTextContent("Schema dello scenario");
       expect(screen.getByRole("group", { name: "Polarità" })).toHaveTextContent("Negativo");
+    });
+
+    it("adding a tag keeps the custom tags the scenario already has and saves them all", async () => {
+      const { onSave } = renderCard({ scenario: scenario({ extra_tags: ["runnable", "smoke", "checkout"] }) });
+      await userEvent.type(screen.getByLabelText("Nuovo tag"), "regression{Enter}");
+      expect(onSave).toHaveBeenCalledWith({ extra_tags: ["runnable", "smoke", "checkout", "regression"] });
     });
 
     it("disables the extra tags too when the draft is stale", () => {

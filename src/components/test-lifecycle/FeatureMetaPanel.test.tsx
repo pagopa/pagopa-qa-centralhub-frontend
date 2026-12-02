@@ -6,12 +6,18 @@ import type { TlFeatureDetail, TlRevision } from "@/types/test-lifecycle";
 import { FeatureMetaPanel, TITLE_REQUIRED } from "./FeatureMetaPanel";
 import type { RegisterFlush } from "@/lib/test-lifecycle";
 
-const mocks = vi.hoisted(() => ({ mutate: vi.fn(), createTask: vi.fn(), generate: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  mutate: vi.fn(),
+  createTask: vi.fn(),
+  generate: vi.fn(),
+  pathCheck: { exists_on_base: false } as { exists_on_base: boolean } | undefined,
+}));
 
 vi.mock("@/hooks/useTestLifecycle", () => ({
   useUpdateTlFeature: () => ({ mutate: mocks.mutate }),
   useCreateTlJiraTask: () => ({ mutateAsync: mocks.createTask, isPending: false }),
   useGenerateTlSynopsis: () => ({ mutate: mocks.generate, isPending: false }),
+  useTlPathCheck: (_id: string, path: string | null) => ({ data: path ? mocks.pathCheck : undefined }),
 }));
 vi.mock("@/hooks/useUsers", () => ({
   useUsers: () => ({
@@ -32,15 +38,15 @@ function revision(overrides: Partial<TlRevision> = {}): TlRevision {
     reverse_engineering: false, design_estimate_days: null, impl_estimate_days: null,
     created_by: "anna@x.it", approved_by: null, approved_at: null,
     created_at: "2026-11-01T10:00:00Z", updated_at: "2026-11-01T10:00:00Z",
-    scenarios: [], background_errors: [], origin: "hub", pr_number: null, pr_url: null, pr_state: null, pr_error: null, base_stale: false, merged_commit_sha: null,
+    scenarios: [], background_errors: [], origin: "hub", pr_number: null, pr_url: null, pr_state: null, pr_error: null, work_branch: null, base_stale: false, merged_commit_sha: null,
     ...overrides,
   };
 }
 
 function feature(rev: TlRevision, overrides: Partial<TlFeatureDetail> = {}): TlFeatureDetail {
   return {
-    id: "f1", code: "FEAT_001_FdR3", number: 1, status: "draft", scope_id: "s1", scope_code: "FdR3",
-    design_owner_id: "u1", reviewer_id: "u2", impl_owner_id: null,
+    id: "f1", code: "FEAT_001_FdR3", number: 1, status: "draft", display_status: "draft", is_running: false, scope_id: "s1", scope_code: "FdR3", scope_name: null,
+    design_owner_id: "u1", reviewer_id: "u2", impl_owner_id: null, test_type: null,
     jira_design_key: "PQ-1", jira_impl_key: null, created_by: "anna@x.it",
     created_at: "2026-11-01T10:00:00Z", updated_at: "2026-11-01T10:00:00Z",
     working_revision: rev, published_revision: null, transitions: [], git_path: null, open_issues: 0,
@@ -139,6 +145,28 @@ describe("FeatureMetaPanel", () => {
     });
     expect(option).toBeDisabled();
     expect(screen.getByLabelText("Owner implementazione")).toHaveValue("u3");
+  });
+
+  it("lets a draft pick the test type of the file", async () => {
+    renderPanel({ feat: { test_type: "integration" } });
+    const select = screen.getByLabelText("Test type");
+    expect(optionNames(select)).toEqual(["Nessuno", "integration", "e2e", "api"]);
+    expect(select).toHaveValue("integration");
+    await userEvent.selectOptions(select, "api");
+    expect(mocks.mutate).toHaveBeenCalledWith({ id: "f1", test_type: "api" }, expect.anything());
+    await userEvent.selectOptions(select, "");
+    expect(mocks.mutate).toHaveBeenLastCalledWith({ id: "f1", test_type: null }, expect.anything());
+  });
+
+  it("shows the test type as text when the revision is not editable", () => {
+    renderPanel({ rev: revision({ status: "approved" }), readOnly: true, feat: { test_type: "e2e" } });
+    expect(screen.queryByRole("combobox", { name: "Test type" })).not.toBeInTheDocument();
+    expect(screen.getByText("@e2e")).toBeInTheDocument();
+  });
+
+  it("says when the file has no test type yet", () => {
+    renderPanel({ rev: revision({ status: "approved" }), readOnly: true });
+    expect(screen.getByText("Non impostato")).toBeInTheDocument();
   });
 
   it("links the saved requirements only when they are an http(s) URL", () => {
@@ -441,6 +469,51 @@ describe("FeatureMetaPanel", () => {
       fireEvent.change(title, { target: { value: "   " } });
       await userEvent.click(screen.getByRole("button", { name: "Metadati" }));
       expect(within(screen.getByTestId("meta-summary")).getByText(TITLE_REQUIRED)).toBeInTheDocument();
+    });
+  });
+
+  describe("repository path", () => {
+    const GENERATED = "features/fdr3/FEAT_001_FdR3_Pagamento.feature";
+
+    it("edits the repository path while not published", async () => {
+      renderPanel({ feat: { target_path: null, file_path: GENERATED } });
+      const input = screen.getByLabelText("Percorso sul repository");
+      expect(input).toHaveValue("");
+      expect(input).toHaveAttribute("placeholder", GENERATED);
+      await userEvent.type(input, " src/x/b.feature ");
+      fireEvent.blur(input);
+      expect(mocks.mutate).toHaveBeenLastCalledWith(
+        { id: "f1", target_path: "src/x/b.feature" },
+        expect.anything(),
+      );
+    });
+
+    it("clears the chosen path back to the default", async () => {
+      renderPanel({ feat: { target_path: "src/x/b.feature", file_path: "src/x/b.feature" } });
+      const input = screen.getByLabelText("Percorso sul repository");
+      expect(input).toHaveValue("src/x/b.feature");
+      await userEvent.clear(input);
+      fireEvent.blur(input);
+      expect(mocks.mutate).toHaveBeenLastCalledWith({ id: "f1", target_path: null }, expect.anything());
+    });
+
+    it("does not save an unchanged path", () => {
+      renderPanel({ feat: { target_path: "src/x/b.feature", file_path: "src/x/b.feature" } });
+      fireEvent.blur(screen.getByLabelText("Percorso sul repository"));
+      expect(mocks.mutate).not.toHaveBeenCalled();
+    });
+
+    it("shows the path read-only once published", () => {
+      renderPanel({ feat: { git_path: "src/pub/a.feature", file_path: "src/pub/a.feature" } });
+      expect(screen.queryByRole("textbox", { name: "Percorso sul repository" })).not.toBeInTheDocument();
+      expect(screen.getByText("src/pub/a.feature")).toBeInTheDocument();
+    });
+
+    it("warns when the file already exists on main", () => {
+      mocks.pathCheck = { exists_on_base: true };
+      renderPanel({ feat: { target_path: "src/x/b.feature", file_path: "src/x/b.feature" } });
+      expect(screen.getByText("Esiste già un file con questo percorso su main.")).toBeInTheDocument();
+      mocks.pathCheck = { exists_on_base: false };
     });
   });
 });

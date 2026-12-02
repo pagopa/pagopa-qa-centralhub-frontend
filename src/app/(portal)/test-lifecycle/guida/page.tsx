@@ -56,6 +56,7 @@ const TABS = [
   { value: "git", label: "Git" },
   { value: "jira", label: "Jira" },
   { value: "nrt", label: "NRT" },
+  { value: "tracciabilita", label: "Tracciabilità" },
   { value: "migrazione", label: "Migrazione" },
   { value: "faq", label: "Domande frequenti" },
 ] as const;
@@ -67,12 +68,15 @@ const isTab = (value: string): value is TabValue => TABS.some((t) => t.value ===
 const HUB_FILE = `# language: it
 # qa-hub: FEAT_011_FdR3
 @FDR3_011
+@integration
 Funzionalità: Recupero FdR pubblicati per organizzazione
 
   Contesto:
     Dato che i sistemi sono operativi
 
-  @FDR3_011_01 @runnable @positivo
+  @runnable
+  @positive
+  @FDR3_011_01
   Scenario: Recupero di tutti i FdR pubblicati
     Quando l'organizzazione invia la richiesta di recupero
     Allora l'organizzazione riceve il codice di stato HTTP 200`;
@@ -92,7 +96,7 @@ function Overview() {
           <li><strong>In review</strong>: la bozza è bloccata, il reviewer la valuta.</li>
           <li><strong>Progettata</strong>: la revisione è approvata e la PR è aperta su GitHub.</li>
           <li><strong>Implementata</strong>: il feature file è su <Code>main</Code> e coerente con la progettazione.</li>
-          <li><strong>In esecuzione</strong>: almeno uno scenario è stato eseguito da una run NRT (vedi tab NRT).</li>
+          <li><strong>In esecuzione NRT</strong> non è una fase ma un <strong>badge</strong> accanto allo stato: compare quando almeno uno scenario è stato eseguito da una run NRT (vedi tab NRT) e resta anche se riapri la feature. Lo stato mostrato è sempre quello della modifica in corso: una feature riaperta torna <strong>Bozza</strong>, <strong>In review</strong> o <strong>Progettata</strong> con il badge accanto, e torna <strong>Implementata</strong> a modifica pubblicata.</li>
         </ul>
       </Section>
       <Section title="Chi fa cosa">
@@ -130,7 +134,7 @@ function Design() {
           items={[
             <>Clicca <strong>Nuova feature</strong>, scegli l&apos;ambito e il titolo. Il codice (<Code>FEAT_001_FdR3</Code>) lo assegna l&apos;hub.</>,
             <>Compila i metadati: reviewer, Epic/Story di prodotto oppure &quot;reverse engineering&quot;, requisiti e stime. Il task Jira di progettazione lo crea l&apos;hub dal tab <strong>Jira</strong>.</>,
-            <>Scrivi il <strong>Contesto</strong> (solo step <Code>Dato</Code>/<Code>E</Code>) e aggiungi gli <strong>scenari</strong>. Tag e numero dello scenario li gestisce l&apos;hub; tu scrivi titolo, tipo, polarità e step.</>,
+            <>Scrivi il <strong>Contesto</strong> (solo step <Code>Dato</Code>/<Code>E</Code>) e aggiungi gli <strong>scenari</strong>. Tag e numero dello scenario li gestisce l&apos;hub; tu scrivi titolo, tipo, polarità e step e scegli i tag: il <strong>test type</strong> del file (<Code>@integration</Code>, <Code>@e2e</Code> o <Code>@api</Code>) e, per ogni scenario, <strong>uno</strong> stato tra <Code>@runnable</Code>, <Code>@skip</Code> e <Code>@broken</Code>. <Code>@flaky</Code> e i tag liberi sono facoltativi. Senza test type e stato la feature non parte in review.</>,
             <>Gli step si scrivono in Gherkin italiano (<Code>Dato</Code>, <Code>Quando</Code>, <Code>Allora</Code>, <Code>E</Code>, <Code>Ma</Code>). Gli errori compaiono mentre scrivi, riga per riga, e l&apos;editor suggerisce le frasi già usate nel repository (↑/↓ e Invio).</>,
             <>Per uno <strong>Schema dello scenario</strong> scegli il tipo e compila la tabella Esempi: ogni <Code>&lt;segnaposto&gt;</Code> negli step deve avere la sua colonna.</>,
             <>Il tab <strong>Anteprima file</strong> mostra il feature file esattamente come finirà su GitHub. Quando i motivi di blocco sotto <strong>Invia in review</strong> sono spariti, invia.</>,
@@ -139,8 +143,22 @@ function Design() {
         <FileSample title="Esempio: il file che l'hub genera (intestazione e tag li scrive l'hub)">{HUB_FILE}</FileSample>
         <p>
           <Code># qa-hub:</Code> lega il file alla feature, <Code>@FDR3_011_01</Code> è il tag identità dello scenario
-          (non cambia mai), <Code>@runnable</Code> è un tag di categoria usato dalle run, <Code>@positivo</Code> è la polarità.
+          (non cambia mai), <Code>@integration</Code> è il test type del file, <Code>@runnable</Code> è lo stato dello scenario usato dalle run, <Code>@positive</Code> è la polarità.
         </p>
+      </Section>
+      <Section title="Creare una feature da un file">
+        <p>
+          Se hai già un feature file, crea la feature direttamente da lì: in <strong>Nuova feature</strong> scegli{" "}
+          <strong>Da file</strong> (un file <Code>.feature</Code> sul tuo computer, massimo 1 MB) oppure{" "}
+          <strong>Da Git</strong> (il link al file su GitHub, poi <strong>Leggi</strong>).
+        </p>
+        <ul className="list-disc pl-5 flex flex-col gap-1">
+          <li>Prima di creare, l&apos;hub mostra un&apos;anteprima: quanti scenari importa, i tag che non può importare e se il file ha già l&apos;intestazione <Code># qa-hub:</Code>. Titolo e test type si precompilano dal file e restano modificabili.</li>
+          <li>Se l&apos;intestazione indica una feature già presente nell&apos;hub, la creazione è bloccata e c&apos;è il link a quella feature.</li>
+          <li>Tag e intestazione mancanti li assegna l&apos;hub, come con &quot;Importa da Git&quot;; poi si sistemano nel tab <strong>Scenari</strong> come per ogni feature.</li>
+          <li><strong>Percorso sul repository</strong>: facoltativo. Senza, il file va nella cartella dell&apos;ambito con il nome generato (o, da Git, nel percorso di origine). Si può cambiare dalla scheda della feature finché la bozza non è pubblicata; se il branch di lavoro esiste già, al salvataggio successivo il file viene spostato.</li>
+          <li>Da file non serve Git: il branch di lavoro nasce al primo <strong>Salva tutti</strong> o alla pubblicazione.</li>
+        </ul>
       </Section>
       <Section title="Importa da Git">
         <p>
@@ -154,15 +172,29 @@ function Design() {
             { place: "GitHub", title: "Il file è su un branch", example: <Mono>PQ-827-fdr-e2e-test-design / …/FEAT_011_FdR3_….feature</Mono> },
             { place: "QA Hub", title: "Importa da Git nella bozza", example: <>Contesto e 3 scenari; tag <Mono>@fdr3_011_01</Mono> → <Mono>@FDR3_011_01</Mono> (il vecchio resta come alias)</> },
             { place: "QA Hub", title: "Review e approvazione", example: "Come per ogni feature" },
-            { place: "GitHub", title: "PR dell'hub verso main", example: <>Stesso percorso del file importato, con <Mono># qa-hub:</Mono></> },
-            { place: "GitHub", title: "PR di pulizia verso il branch", example: "Toglie il file dal branch di partenza, così le due PR non vanno in conflitto" },
+            { place: "GitHub", title: "Branch di lavoro dell'hub", example: <>Nasce subito dall&apos;import: <Mono>qa-hub/FEAT_011_FdR3-r1</Mono>, con il file nello stesso percorso</> },
+            { place: "GitHub", title: "PR dell'hub verso main", example: <>Si apre all&apos;approvazione, dal branch di lavoro; il branch di partenza non viene toccato</> },
           ]}
         />
         <ul className="list-disc pl-5 flex flex-col gap-1">
           <li>Il titolo della feature resta quello dell&apos;hub; Contesto, descrizione e scenari arrivano dal file.</li>
           <li>Se la bozza ha già scenari, l&apos;hub chiede conferma e li sostituisce.</li>
-          <li>I tag di categoria (<Code>@runnable</Code>…) restano; i tag sconosciuti vengono elencati come &quot;non importati&quot;.</li>
-          <li>Se il file veniva da <Code>main</Code> non serve la PR di pulizia. Se non è stato possibile crearla, nel tab Git c&apos;è &quot;Riprova&quot;.</li>
+          <li>I tag degli scenari restano tutti, anche quelli liberi; vengono elencati come &quot;non importati&quot; solo quelli che l&apos;hub non può salvare (nomi non validi) e i tag di feature fuori catalogo. Un <Code>@integration</Code>, <Code>@e2e</Code> o <Code>@api</Code> in testa al file diventa il test type.</li>
+          <li>Con l&apos;import l&apos;hub apre il <strong>branch di lavoro</strong> della bozza con il file nello stesso percorso. Il file originale resta dov&apos;è e il branch di partenza non viene mai modificato. Se GitHub non risponde, il branch viene creato al primo <strong>Salva tutti</strong>.</li>
+        </ul>
+      </Section>
+      <Section title="Rinominare ambiti e spostare feature">
+        <p>
+          Gli ambiti si possono riorganizzare in qualsiasi momento. Il <strong>nome</strong> (il titolo che vedi sulle
+          card) si cambia sempre; il <strong>codice</strong> (es. <Code>WISP</Code>: lettere e numeri, senza spazi) si
+          cambia da <strong>Gestisci ambiti</strong> e ricade su tutte le feature dell&apos;ambito.
+        </p>
+        <ul className="list-disc pl-5 flex flex-col gap-1">
+          <li>Per spostare feature in un altro ambito selezionale nella tabella e clicca <strong>Sposta in…</strong>, oppure usa <strong>Sposta</strong> nella pagina della feature.</li>
+          <li>La feature prende il codice, il numero e i tag degli scenari dell&apos;ambito di arrivo (es. <Code>FEAT_012_WISP</Code>); i vecchi tag restano come alias, così lo storico NRT non si perde.</li>
+          <li>Si può spostare solo una feature che <strong>non è già su main</strong> con i codici e i tag dell&apos;hub, senza una PR aperta e senza un branch di lavoro già scritto. Per le altre lo spostamento è rifiutato, con l&apos;elenco; la rinomina del codice di un ambito è rifiutata, con l&apos;elenco, se anche una sola feature non si può adeguare.</li>
+          <li>Se la migrazione da Confluence ha una <strong>PR di allineamento</strong> aperta, l&apos;hub la aggiorna: quella dell&apos;ambito di arrivo riceve i file con i nuovi codici, quella dell&apos;ambito di partenza li perde e viene chiusa se non resta nulla.</li>
+          <li>Il file resta nel suo percorso sul repository e i task Jira già creati non cambiano; i nuovi task seguono l&apos;Epic QA dell&apos;ambito di arrivo.</li>
         </ul>
       </Section>
       <Section title="3. Review">
@@ -225,7 +257,9 @@ function GitTab() {
       <Section title="6. Riaprire e riallineare">
         <Steps
           items={[
-            <>Per cambiare una feature già implementata clicca <strong>Riapri</strong>: nasce una nuova bozza copiata dalla versione pubblicata; la feature resta Implementata finché la nuova revisione non arriva su <Code>main</Code>.</>,
+            <>Per cambiare una feature già implementata clicca <strong>Riapri</strong>: un popup avvisa che viene aperto un feature branch sul repository e propone il nome del branch (<Code>qa-hub/&lt;codice&gt;-r&lt;N&gt;</Code>), che puoi cambiare; se esiste già, viene riutilizzato. Nasce una nuova bozza copiata dalla versione pubblicata; la feature resta Implementata finché la nuova revisione non arriva su <Code>main</Code>.</>,
+            <>Mentre la bozza ha un branch di lavoro, <strong>Salva tutti</strong> salva ogni scenario con modifiche e scrive il feature file sul branch con un solo commit; il badge &quot;Non ancora sul repo&quot; ricorda cosa manca. Anche <strong>Invia in review</strong> scrive il file sul branch. Le feature nate nell&apos;hub restano solo nell&apos;hub fino all&apos;approvazione.</>,
+            <>Se qualcuno modifica il file sul branch con un editor esterno, quando apri la feature l&apos;hub te lo dice e chiede: <strong>Accetta la versione del repo</strong> (scenari e anteprima diventano quelli del repo) oppure <strong>Sovrascrivi il repo con l&apos;hub</strong>. Finché il repo è cambiato non si può inviare in review.</>,
             <>Ogni modifica ha il suo task Jira: la nuova revisione parte senza task di progettazione, che si crea con <strong>Crea task</strong> accanto al campo oppure si inserisce se l&apos;hai già aperto (basta anche l&apos;URL). L&apos;Epic QA resta quella di prima, ma puoi cambiarla. Nel tab <strong>Jira</strong> trovi lo storico di task ed Epic, revisione per revisione.</>,
             <>Se nel frattempo qualcuno modifica il file su GitHub, la bozza viene segnata <strong>Base superata</strong> e non si può inviare in review.</>,
             <>Clicca <strong>Riallinea</strong>: per ogni elemento vedi tre colonne (Base, Git, Bozza). Le modifiche fatte da una sola parte si applicano da sole; dove hanno cambiato entrambi scegli <strong>Usa Git</strong> o <strong>Mantieni bozza</strong>.</>,
@@ -264,8 +298,8 @@ function JiraTab() {
       />
       <ul className="list-disc pl-5 flex flex-col gap-1">
         <li><strong>Progettazione</strong> (&quot;Progettazione Scenari e casi di test&quot;): si crea dal tab Jira mentre la feature è in bozza; serve per inviare in review.</li>
-        <li><strong>Implementazione</strong> (&quot;Implementazione suite di TA&quot;): la crea l&apos;hub all&apos;approvazione. Se Jira non risponde compare l&apos;errore e il pulsante <strong>Riprova task Implementazione</strong>.</li>
-        <li>Ogni task ha etichetta <Code>testing</Code>, sta sotto l&apos;Epic QA (dell&apos;ambito, o quella indicata nella feature), ha il componente dell&apos;ambito ed è collegato (&quot;relates to&quot;) all&apos;Epic/Story di prodotto.</li>
+        <li><strong>Implementazione</strong> (&quot;Implementazione suite di TA&quot;): la prova a creare l&apos;hub all&apos;approvazione. Quando la feature è <strong>Progettata</strong> (anche dopo una riapertura) e il task non c&apos;è, chi ha il permesso di modifica può crearlo dal pulsante <strong>Crea task Implementazione</strong>; se Jira non risponde compare l&apos;errore e il pulsante diventa <strong>Riprova task Implementazione</strong>.</li>
+        <li>Ogni task ha etichetta <Code>testing</Code>, sta sempre sotto un&apos;Epic QA (quella della feature o dell&apos;ambito: se mancano entrambe l&apos;Epic va indicata prima di creare il task, e viene salvata sulla feature), ha il componente dell&apos;ambito ed è collegato (&quot;relates to&quot;) all&apos;Epic/Story di prodotto.</li>
         <li>Se un task con lo stesso titolo esiste già, l&apos;hub lo ricollega invece di crearne un doppione. Le chiavi scritte a mano vengono verificate su Jira.</li>
       </ul>
     </Section>
@@ -283,18 +317,18 @@ function NrtTab() {
         title="Esempio: lo scenario 01 di FEAT_011_FdR3 eseguito in UAT"
         steps={[
           { place: "QA Hub", title: "Scenario con il suo tag", example: <Mono>@FDR3_011_01</Mono> },
-          { place: "GitHub", title: "Il tag è nel file su main", example: <>dopo il merge della PR: <Mono>@FDR3_011_01 @runnable</Mono></> },
+          { place: "GitHub", title: "Il tag è nel file su main", example: <>dopo il merge della PR: <Mono>@runnable</Mono>, <Mono>@positive</Mono> e <Mono>@FDR3_011_01</Mono>, ciascuno su una riga</> },
           { place: "Run NRT", title: "La run esegue lo scenario", example: <>behave seleziona <Mono>@runnable</Mono>; Allure scrive l&apos;etichetta <Mono>tag = FDR3_011_01</Mono></> },
           { place: "QA Hub", title: "Arrivano i risultati", example: <>l&apos;esecuzione salvata ha i tag <Mono>[&quot;FDR3_011_01&quot;]</Mono></> },
           { place: "QA Hub", title: "Abbinamento", example: <>tag dello scenario (senza @) o un suo alias, es. il vecchio <Mono>fdr3_011_01</Mono></> },
-          { place: "QA Hub", title: "Risultato", example: "Tab NRT: UAT Passato · feature In esecuzione" },
+          { place: "QA Hub", title: "Risultato", example: "Tab NRT: UAT Passato · badge In esecuzione NRT" },
         ]}
       />
       <ul className="list-disc pl-5 flex flex-col gap-1">
         <li>Le run selezionano gli scenari con i tag di categoria (<Code>@runnable</Code>, <Code>@e2e</Code>, <Code>~@skip</Code>), non con i tag identità: per questo il tag identità può cambiare senza rompere le run, purché restino i tag di categoria.</li>
         <li>Gli <strong>alias</strong> sono i vecchi tag di uno scenario, salvati dalla migrazione o da &quot;Importa da Git&quot;: le esecuzioni fatte prima, con il vecchio tag, restano collegate.</li>
         <li>Il tab <strong>NRT</strong> della feature mostra, per ogni scenario, l&apos;ultimo esito per ambiente (con link al report Allure), il pass rate sulle ultime 10 run e il segnale <strong>Flaky</strong>. Uno Schema dello scenario conta come fallito se fallisce almeno un esempio.</li>
-        <li>Alla prima esecuzione di uno scenario, una feature <strong>Implementata</strong> diventa <strong>In esecuzione</strong> da sola (subito all&apos;arrivo dei risultati, più un controllo ogni 15 minuti) e non torna indietro.</li>
+        <li>Alla prima esecuzione di uno scenario, una feature <strong>Implementata</strong> riceve da sola il badge <strong>In esecuzione NRT</strong> (subito all&apos;arrivo dei risultati, più un controllo ogni 15 minuti) e non lo perde.</li>
         <li>Dal report di una run NRT, TAS o Quality Gate, la sezione <strong>Feature collegate</strong> porta alle feature eseguite; nella panoramica ogni ambito mostra il pass rate NRT dei suoi scenari.</li>
       </ul>
       <h3 className="text-[14px] font-semibold text-text">Quando il collegamento non c&apos;è</h3>
@@ -304,6 +338,49 @@ function NrtTab() {
         <li>Il tag è solo sulla feature intera: contano i tag degli scenari.</li>
       </ul>
     </Section>
+  );
+}
+
+function TraceabilityTab() {
+  return (
+    <>
+      <Section title="Tracciabilità dei requisiti">
+        <p>
+          La sezione <strong>Tracciabilità</strong> collega i requisiti di business (BRD) e di software (SRS) agli
+          scenari di test e ai loro esiti, per <strong>test object</strong>: il componente o l&apos;applicazione sotto
+          test (per esempio POS). Da &quot;Gestisci ambiti&quot; scegli, in{" "}
+          <strong>A quale test object è collegato questo ambito?</strong>, il test object di ogni ambito.
+        </p>
+        <p>
+          Più ambiti possono essere collegati allo stesso test object (per esempio uno per gli integration e uno per
+          gli e2e): i loro scenari contano tutti per i requisiti di quel test object, e il tipo di test (API,
+          Integration, E2E) viene dalla feature che li contiene.
+        </p>
+        <Steps
+          items={[
+            <>Collega i documenti Confluence da <strong>Documenti</strong> e importali. Un test object può avere più iniziative nel tempo: l&apos;iniziativa (per esempio <Code>PFM-1</Code>) la ricava l&apos;hub dagli ID del documento, e ti chiede di indicarla solo se non riesce. C&apos;è un solo BRD per iniziativa; gli SRS possono essere più di uno. Senza documento puoi creare i requisiti a mano da <strong>Nuovo requisito</strong>.</>,
+            <>Gli ID hanno la forma <Code>PFM-1_BRD_03</Code> e <Code>PFM-1_SRS_05</Code>; sono anche i tag degli scenari.</>,
+            <>Nell&apos;editor di uno scenario scegli il requisito da <strong>Aggiungi requisito</strong>: nel file finisce come tag, per esempio <Code>@PFM-1_BRD_03</Code>. Se esiste l&apos;SRS, usa il suo tag: l&apos;hub risale al BRD tramite i collegamenti SRS → BRD.</>,
+            <>Quando il documento cambia premi <strong>Sincronizza</strong>: vedi i requisiti aggiunti, modificati e non più presenti. Quelli rimossi restano, segnati &quot;Non presente nel documento&quot;.</>,
+          ]}
+        />
+        <p>
+          L&apos;SRS non ha una colonna con il BRD: i collegamenti si fanno nell&apos;hub, e l&apos;importazione ne
+          suggerisce alcuni quando un SRS cita un BRD nel testo. Nulla viene collegato senza la tua conferma.
+        </p>
+      </Section>
+      <Section title="Come si calcolano copertura e percentuale">
+        <ul className="list-disc pl-5 flex flex-col gap-1">
+          <li><strong>Coperto</strong>: c&apos;è uno scenario <Code>@runnable</Code> con il tag del requisito, in una feature implementata e con il tag già <strong>pubblicato</strong> su Git.</li>
+          <li><strong>Pianificato</strong>: il tag c&apos;è solo nella bozza o la feature non è ancora implementata. Una modifica fatta nell&apos;hub non conta come coperta finché non è su Git.</li>
+          <li><strong>Copertura non valida</strong>: gli scenari con il tag sono tutti <Code>@skip</Code>, <Code>@broken</Code> o solo <Code>@flaky</Code>.</li>
+          <li>Un BRD con SRS è coperto se lo sono tutti i suoi SRS (esclusi quelli segnati come non testabili) oppure se ha uno scenario diretto.</li>
+          <li>La <strong>percentuale</strong> è gli scenari superati sul totale di quelli eseguibili, calcolata <strong>solo sull&apos;ultima run</strong> di ogni tipo di test nell&apos;ambiente scelto (Automatico, DEV, UAT, PROD o Tutti). Uno scenario che non c&apos;è in quella run, o è stato saltato, risulta <strong>non eseguito</strong> e abbassa la percentuale, anche se in una run precedente era passato: il verde richiede che ogni scenario sia passato. Anche i test fuori dall&apos;hub con il tag del requisito vengono contati.</li>
+          <li>La <strong>prontezza</strong> è la quota di requisiti MUST coperti e superati.</li>
+          <li>Il <strong>Radar</strong> elenca tag senza requisito (di solito refusi), requisiti senza test, coperture non valide e requisiti cambiati o spariti dal documento.</li>
+        </ul>
+      </Section>
+    </>
   );
 }
 
@@ -344,8 +421,8 @@ function MigrationTab() {
       <Section title="Il pannello &quot;Tag trovati nei feature file&quot;">
         <p>
           Elenca i tag dei feature file che non identificano feature o scenari (per esempio <Code>@regression</Code>,{" "}
-          <Code>@checkout</Code>, <Code>@eBollo</Code>), con quante volte compaiono. I tag identità e <Code>@positivo</Code> /{" "}
-          <Code>@negativo</Code> non ci sono: l&apos;hub li gestisce da solo.
+          <Code>@checkout</Code>, <Code>@eBollo</Code>), con quante volte compaiono. I tag identità e <Code>@positive</Code> /{" "}
+          <Code>@negative</Code> non ci sono: l&apos;hub li gestisce da solo.
         </p>
         <ul className="list-disc pl-5 flex flex-col gap-1">
           <li><strong>Spuntato = mantieni</strong> (scelta di partenza): il tag resta sugli scenari migrati e nel file riscritto, e diventa selezionabile su tutti gli scenari. Se nel file era sulla feature intera, viene copiato su ogni scenario.</li>
@@ -380,10 +457,10 @@ function Faq() {
         </div>
         <div>
           <dt className="font-medium text-text">Ho un feature file già su GitHub: come lo porto nell&apos;hub?</dt>
-          <dd>Se è uno dei file storici, con la <strong>Migrazione</strong>. Se è un file nuovo, magari su un branch, crea la feature e usa <strong>Importa da Git</strong> nel tab Scenari.</dd>
+          <dd>Se è uno dei file storici, con la <strong>Migrazione</strong>. Se è un file nuovo, magari su un branch, usa <strong>Nuova feature</strong> → <strong>Da Git</strong> (o <strong>Da file</strong> se ce l&apos;hai sul computer).</dd>
         </div>
         <div>
-          <dt className="font-medium text-text">Perché la mia feature non è &quot;In esecuzione&quot;?</dt>
+          <dt className="font-medium text-text">Perché la mia feature non ha il badge &quot;In esecuzione NRT&quot;?</dt>
           <dd>Serve che una run NRT abbia eseguito almeno uno scenario con il suo tag, e che la feature sia Implementata. Controlla nel tab NRT se compaiono esecuzioni.</dd>
         </div>
       </dl>
@@ -397,6 +474,7 @@ const CONTENT: Record<TabValue, () => ReactNode> = {
   git: GitTab,
   jira: JiraTab,
   nrt: NrtTab,
+  tracciabilita: TraceabilityTab,
   migrazione: MigrationTab,
   faq: Faq,
 };

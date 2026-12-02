@@ -15,8 +15,10 @@ import { Gate } from "@/lib/permissions";
 import { REVISION_STATUS_LABEL, TRANSITION_LABEL } from "@/lib/test-lifecycle";
 import type { TlSaveState } from "@/lib/test-lifecycle";
 import type { TlFeatureDetail, TlRevisionStatus, TlTransitionAction, TransitionCheck } from "@/types/test-lifecycle";
+import { Spinner } from "@/components/ui/Spinner";
 import { FeatureStatusBadge } from "./FeatureStatusBadge";
 import { ReadinessChecklist } from "./ReadinessChecklist";
+import { ReopenDialog } from "./ReopenDialog";
 import { SaveIndicator } from "./SaveIndicator";
 
 /** Transitions driven by authors vs reviewers (the backend still checks reviewer identity). */
@@ -44,10 +46,13 @@ const PRIMARY_ACTION: Partial<Record<string, TlTransitionAction>> = {
 function TransitionButton({
   check,
   disabled,
+  busy = false,
   onClick,
 }: {
   check: TransitionCheck;
   disabled: boolean;
+  /** This is the transition being applied: a spinner shows next to the label. */
+  busy?: boolean;
   onClick: () => void;
 }) {
   const label = TRANSITION_LABEL[check.action];
@@ -61,8 +66,10 @@ function TransitionButton({
         className={check.action === "approve" || check.action === "submit" ? PRIMARY_BUTTON_CLASS : SECONDARY_BUTTON_CLASS}
         disabled={disabled || blocked}
         aria-describedby={blocked && check.reasons.length ? reasonsId : undefined}
+        aria-busy={busy || undefined}
         onClick={onClick}
       >
+        {busy && <Spinner />}
         {label}
       </button>
       {blocked && check.reasons.length > 0 && (
@@ -82,12 +89,15 @@ export function FeatureHeader({
   error = null,
   onRebase,
   onDelete,
+  onMove,
   deletable = true,
   saveState,
 }: {
   feature: TlFeatureDetail;
   /** Opens the delete confirmation; the button is shown only when provided (and gated by permission). */
   onDelete?: () => void;
+  /** Opens the move dialog; the button is shown only when provided (and gated by permission). */
+  onMove?: () => void;
   /** Save status of the drafts, shown next to the actions. */
   saveState?: TlSaveState;
   /** False when the feature cannot be deleted (published on Git or open PR). */
@@ -95,7 +105,11 @@ export function FeatureHeader({
   /** Opens the three-way rebase dialog (shown when the working draft is stale). */
   onRebase?: () => void;
   /** Resolves to false when the transition failed (the note dialog then stays open). */
-  onTransition: (action: TlTransitionAction, note?: string) => Promise<boolean | void> | void;
+  onTransition: (
+    action: TlTransitionAction,
+    note?: string,
+    branchName?: string,
+  ) => Promise<boolean | void> | void;
   /** True while the session loads: write actions stay disabled. */
   disabled?: boolean;
   pending?: boolean;
@@ -105,13 +119,18 @@ export function FeatureHeader({
   const [withdrawOpen, setWithdrawOpen] = useState(false);
   // The page-level error may predate the dialog: show it there only after a confirmation attempt.
   const [withdrawAttempted, setWithdrawAttempted] = useState(false);
+  const [reopenOpen, setReopenOpen] = useState(false);
+  const [reopenAttempted, setReopenAttempted] = useState(false);
   const [note, setNote] = useState("");
+  // the transition the person asked for last: it is the one that shows the spinner while pending
+  const [lastAction, setLastAction] = useState<TlTransitionAction | null>(null);
   const revision = feature.working_revision ?? feature.published_revision;
   const primary = revision ? PRIMARY_ACTION[revision.status] : undefined;
   const primaryCheck = feature.transitions.find((t) => t.action === primary);
   const shownReasons = primaryCheck && !primaryCheck.allowed ? primaryCheck.reasons : [];
 
   const run = (action: TlTransitionAction) => {
+    setLastAction(action);
     if (action === "request_changes") {
       setNote("");
       setNoteOpen(true);
@@ -122,6 +141,11 @@ export function FeatureHeader({
       setWithdrawOpen(true);
       return;
     }
+    if (action === "reopen") {
+      setReopenAttempted(false);
+      setReopenOpen(true);
+      return;
+    }
     void onTransition(action);
   };
 
@@ -130,6 +154,15 @@ export function FeatureHeader({
     const ok = await onTransition("withdraw_approval");
     if (ok !== false) setWithdrawOpen(false);
   };
+
+  const confirmReopen = async (branchName: string | undefined) => {
+    setReopenAttempted(true);
+    const ok = await onTransition("reopen", undefined, branchName);
+    if (ok !== false) setReopenOpen(false);
+  };
+
+  // The next revision number, to propose the name of the branch the backend would generate.
+  const nextRevision = (feature.published_revision?.number ?? 0) + 1;
 
   const confirmRequestChanges = async () => {
     const text = note.trim();
@@ -144,7 +177,7 @@ export function FeatureHeader({
         <div className="flex flex-col gap-1 min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
             <span className="font-mono text-[13px] font-medium text-text-muted">{feature.code}</span>
-            <FeatureStatusBadge status={feature.status} />
+            <FeatureStatusBadge status={feature.display_status} running={feature.is_running} />
             {revision && (
               <span
                 className="font-mono rounded-full text-[11px] px-2 py-0.5"
@@ -181,9 +214,21 @@ export function FeatureHeader({
             })
             .map((check) => (
             <Gate key={check.action} action={TRANSITION_PERMISSION[check.action]}>
-              <TransitionButton check={check} disabled={disabled || pending} onClick={() => run(check.action)} />
+              <TransitionButton
+                check={check}
+                disabled={disabled || pending}
+                busy={pending && lastAction === check.action}
+                onClick={() => run(check.action)}
+              />
             </Gate>
           ))}
+          {onMove && (
+            <Gate action="edit:tl_feature">
+              <button type="button" className={SECONDARY_BUTTON_CLASS} disabled={disabled} onClick={onMove}>
+                Sposta
+              </button>
+            </Gate>
+          )}
           {onDelete && (
             <Gate action="edit:tl_feature">
               <span title={deletable ? undefined : "Feature pubblicata su Git o con PR aperta: non eliminabile"}>
@@ -225,6 +270,15 @@ export function FeatureHeader({
           {error}
         </p>
       )}
+
+      <ReopenDialog
+        open={reopenOpen}
+        defaultBranch={`qa-hub/${feature.code}-r${nextRevision}`}
+        busy={pending || disabled}
+        error={reopenAttempted ? error : null}
+        onConfirm={(name) => void confirmReopen(name)}
+        onClose={() => setReopenOpen(false)}
+      />
 
       <Dialog open={withdrawOpen} onOpenChange={setWithdrawOpen}>
         <DialogContent className="sm:max-w-md">

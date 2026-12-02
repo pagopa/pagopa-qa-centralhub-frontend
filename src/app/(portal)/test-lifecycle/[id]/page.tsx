@@ -31,7 +31,10 @@ import { FeatureMetaPanel } from "@/components/test-lifecycle/FeatureMetaPanel";
 import { HistoryPanel } from "@/components/test-lifecycle/HistoryPanel";
 import { FilePreview } from "@/components/test-lifecycle/FilePreview";
 import { ReviewPanel } from "@/components/test-lifecycle/ReviewPanel";
+import { BranchSyncBar } from "@/components/test-lifecycle/BranchSyncBar";
+import { MoveFeaturesDialog } from "@/components/test-lifecycle/MoveFeaturesDialog";
 import { ScenarioCard, type ScenarioCopy } from "@/components/test-lifecycle/ScenarioCard";
+import { TagCleanupNotice } from "@/components/test-lifecycle/TagCleanupNotice";
 import { ScenarioIndex } from "@/components/test-lifecycle/ScenarioIndex";
 import { StaleLockBanner } from "@/components/test-lifecycle/StaleLockBanner";
 import { TlDeleteDialog } from "@/components/test-lifecycle/TlDeleteDialog";
@@ -77,6 +80,7 @@ function BackLink() {
 function FeatureDetail({ feature, refetch }: { feature: TlFeatureDetail; refetch: () => Promise<unknown> }) {
   const router = useRouter();
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [moveOpen, setMoveOpen] = useState(false);
   const { status: sessionStatus } = useSession();
   const { can } = usePermissions();
   const transition = useTlTransition();
@@ -132,14 +136,18 @@ function FeatureDetail({ feature, refetch }: { feature: TlFeatureDetail; refetch
     await reload();
   };
 
-  const runTransition = async (action: TlTransitionAction, note?: string): Promise<boolean> => {
+  const runTransition = async (
+    action: TlTransitionAction,
+    note?: string,
+    branchName?: string,
+  ): Promise<boolean> => {
     if (!revision) return false;
     setTransitionError(null);
     try {
       // Pending edits are saved first and the transition is queued after every write,
       // so it never races a save (and the backend checks run on the latest content).
       await writer.afterPendingWrites(() =>
-        transition.mutateAsync({ featureId: feature.id, revisionId: revision.id, action, note }),
+        transition.mutateAsync({ featureId: feature.id, revisionId: revision.id, action, note, branchName }),
       );
       return true;
     } catch (err) {
@@ -179,6 +187,7 @@ function FeatureDetail({ feature, refetch }: { feature: TlFeatureDetail; refetch
         <ScenariosTab
           key={`${revision.id}-${reloadKey}`}
           featureId={feature.id}
+          scopeId={feature.scope_id}
           onImported={() => void reload()}
           revision={revision}
           editable={editable}
@@ -247,11 +256,22 @@ function FeatureDetail({ feature, refetch }: { feature: TlFeatureDetail; refetch
         onTransition={runTransition}
         onRebase={() => setRebaseOpen(true)}
         onDelete={() => setDeleteOpen(true)}
+        onMove={() => setMoveOpen(true)}
         saveState={writer.saveState}
         deletable={!feature.git_path && !feature.published_revision}
         disabled={!sessionReady}
         pending={transition.isPending}
         error={transitionError}
+      />
+      <MoveFeaturesDialog
+        open={moveOpen}
+        features={[{ id: feature.id, code: feature.code }]}
+        currentScopeIds={[feature.scope_id]}
+        onClose={() => setMoveOpen(false)}
+        onMoved={() => {
+          setMoveOpen(false);
+          void refetch();
+        }}
       />
       <LifecycleProgress feature={feature} />
       <MigrationInfo key={`migration-${feature.id}-${reloadKey}`} feature={feature} />
@@ -320,6 +340,7 @@ function FeatureDetail({ feature, refetch }: { feature: TlFeatureDetail; refetch
 
 function ScenariosTab({
   featureId,
+  scopeId,
   onImported,
   revision,
   editable,
@@ -328,6 +349,7 @@ function ScenariosTab({
   onComment,
 }: {
   featureId: string;
+  scopeId: string;
   onImported: () => void;
   revision: TlRevision;
   editable: boolean;
@@ -431,6 +453,19 @@ function ScenariosTab({
           disabled={writer.stale}
         />
       )}
+      <BranchSyncBar
+        featureId={featureId}
+        revision={revision}
+        editable={editable}
+        writer={writer}
+        onChanged={onImported}
+      />
+      <TagCleanupNotice
+        featureId={featureId}
+        editable={editable}
+        afterPendingWrites={writer.afterPendingWrites}
+        onApplied={onImported}
+      />
       <BackgroundEditor
         revision={revision}
         readOnly={!editable}
@@ -461,6 +496,7 @@ function ScenariosTab({
             >
               <ScenarioCard
                 scenario={s}
+                scopeId={scopeId}
                 readOnly={!editable}
                 stale={writer.stale}
                 onSave={(patch) => writer.updateScenario(s.id, patch)}
