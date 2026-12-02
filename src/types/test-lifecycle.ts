@@ -286,6 +286,7 @@ export interface TlFeatureFilters {
   scope_id?: string;
   status?: TlFeatureStatus;
   owner_id?: string;
+  tags?: string;
 }
 
 export interface TlFeatureCreate {
