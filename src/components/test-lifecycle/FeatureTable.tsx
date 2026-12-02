@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { Eye, Trash2 } from "lucide-react";
-import { ROW_ICON_CLASS, SECONDARY_BUTTON_CLASS, SELECT_CLASS } from "@/components/ui/formStyles";
+import { ROW_ICON_CLASS, SECONDARY_BUTTON_CLASS, SELECT_CLASS, INPUT_CLASS } from "@/components/ui/formStyles";
 import { Gate } from "@/lib/permissions";
 import { useTlFeatures, useTlScopes } from "@/hooks/useTestLifecycle";
 import { useUsers } from "@/hooks/useUsers";
@@ -27,6 +27,7 @@ export function FeatureTable({
   onFiltersChange: (filters: TlFeatureFilters) => void;
 }) {
   const { data: features, isLoading, isError } = useTlFeatures(filters);
+  const [tags,setTags] = useState(filters.tags);
   const { data: scopes } = useTlScopes();
   const { data: users } = useUsers();
   const [deleteTarget, setDeleteTarget] = useState<TlDeleteTarget | null>(null);
@@ -49,7 +50,7 @@ export function FeatureTable({
 
   const setFilter = (key: keyof TlFeatureFilters, value: string) => {
     const next = { ...filters };
-    if (value) (next as Record<string, string>)[key] = value;
+    if(value) (next as Record<string, string>)[key] = value;
     else delete next[key];
     onFiltersChange(next);
   };
@@ -95,6 +96,17 @@ export function FeatureTable({
               <option key={u.id} value={u.id}>{u.name}</option>
             ))}
           </select>
+        </label>
+        <label className={LABEL_CLASS}>
+          Tags (separati da virgola)
+          <input
+            type="text"
+            className={INPUT_CLASS}
+            placeholder="e2e,runnable,smoke,ecc..."
+            value={tags ?? filters.tags}
+            onChange={(e) => setTags(e.target.value)}
+            onBlur={(e) => setFilter("tags", e.target.value)}
+          />
         </label>
       </div>
 
