@@ -15,9 +15,16 @@ import {
   PRIMARY_BUTTON_CLASS,
   ROW_ICON_CLASS,
   SECONDARY_BUTTON_CLASS,
+  SELECT_CLASS,
 } from "@/components/ui/formStyles";
 import { useCreateTlScope, useTlScopes, useTlTestObjects, useUpdateTlScope } from "@/hooks/useTestLifecycle";
-import { apiErrorBlocked, apiErrorCode, apiErrorMessage } from "@/lib/test-lifecycle";
+import {
+  apiErrorBlocked,
+  apiErrorCode,
+  apiErrorMessage,
+  SCOPE_AREAS,
+  validationMessages,
+} from "@/lib/test-lifecycle";
 import { QaEpicPicker } from "./QaEpicPicker";
 import type { TlScope } from "@/types/test-lifecycle";
 
@@ -46,9 +53,11 @@ function toForm(scope: TlScope): FormState {
   return {
     code: scope.code,
     name: scope.name,
-    area: scope.area ?? "",
+    // an area outside the served ones (none expected) is asked again
+    area: SCOPE_AREAS.find((a) => a === scope.area) ?? "",
     repo_folder: scope.repo_folder ?? "",
-    owner_team: scope.owner_team ?? "",
+    // a team owner equal to the area is the default: shown empty
+    owner_team: scope.owner_team && scope.owner_team !== scope.area ? scope.owner_team : "",
     jira_qa_epic_key: scope.jira_qa_epic_key ?? "",
     jira_component: scope.jira_component ?? "",
     test_object: scope.test_object ?? "",
@@ -83,7 +92,7 @@ export function ScopeManagerDialog({
   const isPending = mutation.isPending;
   const hasFeatures = editing !== null && editing !== "new" && editing.feature_count > 0;
   const codeValid = CODE_PATTERN.test(form.code.trim());
-  const canSubmit = !!form.name.trim() && codeValid && !isPending;
+  const canSubmit = !!form.name.trim() && codeValid && !!form.area && !isPending;
   // the current value stays selectable even if it is not among the candidates any more
   const testObjectNames = Array.from(
     new Set([...(testObjects ?? []).map((o) => o.name), ...(form.test_object ? [form.test_object] : [])]),
@@ -107,7 +116,7 @@ export function ScopeManagerDialog({
     const done = { onSuccess: () => setEditing(null) };
     const common = {
       name: form.name.trim(),
-      area: nullable(form.area),
+      area: form.area,
       repo_folder: nullable(form.repo_folder),
       owner_team: nullable(form.owner_team),
       jira_qa_epic_key: nullable(form.jira_qa_epic_key)?.toUpperCase() ?? null,
@@ -136,7 +145,10 @@ export function ScopeManagerDialog({
       ? apiErrorMessage(mutation.error)
       : null;
   const errorText =
-    mutation.error && !epicError ? apiErrorMessage(mutation.error) ?? "Salvataggio non riuscito." : null;
+    mutation.error && !epicError
+      ? (apiErrorMessage(mutation.error) ??
+        (validationMessages(mutation.error).join(" ") || "Salvataggio non riuscito."))
+      : null;
 
   const codeInput = (
     <input
@@ -211,16 +223,34 @@ export function ScopeManagerDialog({
             </label>
             <label className="flex flex-col gap-1 font-mono text-[11px] uppercase text-text-muted">
               Area
-              <input className={INPUT_CLASS} value={form.area} onChange={set("area")} />
+              <select
+                className={SELECT_CLASS}
+                value={form.area}
+                onChange={(e) => setForm((prev) => ({ ...prev, area: e.target.value }))}
+              >
+                <option value="">Scegli un&apos;area…</option>
+                {SCOPE_AREAS.map((a) => (
+                  <option key={a} value={a}>{a}</option>
+                ))}
+              </select>
             </label>
             <label className="flex flex-col gap-1 font-mono text-[11px] uppercase text-text-muted">
               Cartella repository
               <input className={INPUT_CLASS} value={form.repo_folder} onChange={set("repo_folder")} />
             </label>
-            <label className="flex flex-col gap-1 font-mono text-[11px] uppercase text-text-muted">
-              Team owner
-              <input className={INPUT_CLASS} value={form.owner_team} onChange={set("owner_team")} />
-            </label>
+            <div className="flex flex-col gap-1 font-mono text-[11px] uppercase text-text-muted">
+              <label htmlFor="tl-scope-owner-team">Team owner</label>
+              <input
+                id="tl-scope-owner-team"
+                className={INPUT_CLASS}
+                value={form.owner_team}
+                onChange={set("owner_team")}
+                placeholder={form.area || undefined}
+              />
+              <span className="normal-case font-sans text-[12px] text-text-dim">
+                Compilalo solo se il team non coincide con l&apos;area: se resta vuoto vale l&apos;area.
+              </span>
+            </div>
             <QaEpicPicker
               value={form.jira_qa_epic_key}
               onChange={(key) => setForm((prev) => ({ ...prev, jira_qa_epic_key: key }))}

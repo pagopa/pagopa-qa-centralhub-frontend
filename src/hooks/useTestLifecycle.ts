@@ -637,13 +637,16 @@ export function useCreateTlScopeEpic() {
 }
 
 /** Epic del progetto QA; `q` va già passato con debounce dal componente. */
-export function useTlJiraEpics(q: string, enabled = true) {
-  const query = q.trim();
-  return useQuery<TlJiraLink[]>({
-    queryKey: ["tl", "jira", "epics", query],
-    queryFn: () =>
-      apiClient<TlJiraLink[]>(`${BASE}/jira/epics?${new URLSearchParams({ q: query }).toString()}`),
-    enabled,
+/**
+ * Checks a QA Epic key on Jira (exists, is an Epic of the QA project). `verified: false` when
+ * Jira cannot be reached; a 422 says why the key cannot be saved.
+ */
+export function useTlJiraEpic(key: string | null) {
+  return useQuery<TlJiraLink>({
+    queryKey: ["tl", "jira", "epic", key],
+    queryFn: () => apiClient<TlJiraLink>(`${BASE}/jira/epics/${encodeURIComponent(key ?? "")}`),
+    enabled: !!key,
+    retry: false,
     staleTime: 60_000,
   });
 }

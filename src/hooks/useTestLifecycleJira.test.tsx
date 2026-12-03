@@ -6,7 +6,7 @@ import {
   useCreateTlJiraTask,
   useCreateTlScopeEpic,
   useRefreshTlJira,
-  useTlJiraEpics,
+  useTlJiraEpic,
 } from "@/hooks/useTestLifecycle";
 
 const api = vi.hoisted(() => ({ apiClient: vi.fn() }));
@@ -79,14 +79,14 @@ describe("test lifecycle jira hooks", () => {
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ["tl", "scopes"] });
   });
 
-  it("searches QA epics only when enabled, encoding the text", async () => {
-    api.apiClient.mockResolvedValue([{ key: "PQ-495" }]);
+  it("checks a QA epic key only when there is one", async () => {
+    api.apiClient.mockResolvedValue({ key: "PQ-495", verified: true });
     const { wrapper } = setup();
-    const off = renderHook(() => useTlJiraEpics("FdR", false), { wrapper });
+    const off = renderHook(() => useTlJiraEpic(null), { wrapper });
     expect(off.result.current.fetchStatus).toBe("idle");
     expect(api.apiClient).not.toHaveBeenCalled();
-    const on = renderHook(() => useTlJiraEpics("FdR 3", true), { wrapper });
+    const on = renderHook(() => useTlJiraEpic("PQ-495"), { wrapper });
     await waitFor(() => expect(on.result.current.isSuccess).toBe(true));
-    expect(api.apiClient).toHaveBeenCalledWith(`${B}/jira/epics?q=FdR+3`);
+    expect(api.apiClient).toHaveBeenCalledWith(`${B}/jira/epics/PQ-495`);
   });
 });

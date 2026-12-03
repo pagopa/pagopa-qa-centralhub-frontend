@@ -125,7 +125,8 @@ function Design() {
             <>Nella pagina Test Lifecycle clicca <strong>Gestisci ambiti</strong>.</>,
             <>Inserisci il <strong>codice</strong> (es. <Code>FdR3</Code>): diventa parte dei codici FEAT e dei tag (<Code>@FDR3_001_01</Code>) e non si può più cambiare quando esistono feature.</>,
             <>Indica la <strong>cartella nel repository</strong> dove andranno i feature file (es. <Code>src/integration/fdr3/feature</Code>). Senza cartella non si può inviare in review.</>,
-            <>Collega l&apos;<strong>Epic QA</strong> (cercala per nome o clicca <strong>Crea Epic QA</strong>, disponibile dopo il primo salvataggio) e il <strong>componente Jira</strong>: sono i valori di default dei task Jira delle feature.</>,
+            <>Scegli l&apos;<strong>area</strong> (<Code>Core</Code> o <Code>Touchpoint</Code>); il <strong>team owner</strong> va indicato solo se è diverso dall&apos;area.</>,
+            <>Collega l&apos;<strong>Epic QA</strong> (scrivi la chiave o incolla il link: quando esci dal campo l&apos;hub la verifica su Jira; oppure clicca <strong>Crea Epic QA</strong>, disponibile dopo il primo salvataggio) e il <strong>componente Jira</strong>: sono i valori di default dei task Jira delle feature.</>,
           ]}
         />
       </Section>
