@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState, useSyncExternalStore, type ReactNode } from "react";
-import { ChevronLeft } from "lucide-react";
+import { ChevronLeft, GripVertical } from "lucide-react";
 import { ExampleFlow, Mono } from "@/components/test-lifecycle/ExampleFlow";
 import { LifecycleDiagram } from "@/components/test-lifecycle/LifecycleDiagram";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -191,6 +191,8 @@ function Design() {
           cambia da <strong>Gestisci ambiti</strong> e ricade su tutte le feature dell&apos;ambito.
         </p>
         <ul className="list-disc pl-5 flex flex-col gap-1">
+          <li>Cliccando una card filtri la tabella su quell&apos;ambito: la pagina lo ricorda anche quando torni dal dettaglio di una feature o la riapri, finché non clicchi di nuovo la card per deselezionarlo.</li>
+          <li>Chi gestisce gli ambiti può cambiare l&apos;ordine delle card dentro la loro area trascinandole dalla maniglia <GripVertical size={12} className="inline align-baseline" aria-label="maniglia" /> (o, con la maniglia selezionata, con le frecce della tastiera): l&apos;ordine vale per tutti.</li>
           <li>Per spostare feature in un altro ambito selezionale nella tabella e clicca <strong>Sposta in…</strong>, oppure usa <strong>Sposta</strong> nella pagina della feature.</li>
           <li>La feature prende il codice, il numero e i tag degli scenari dell&apos;ambito di arrivo (es. <Code>FEAT_012_WISP</Code>); i vecchi tag restano come alias, così lo storico NRT non si perde.</li>
           <li>Si può spostare solo una feature che <strong>non è già su main</strong> con i codici e i tag dell&apos;hub, senza una PR aperta e senza un branch di lavoro già scritto. Per le altre lo spostamento è rifiutato, con l&apos;elenco; la rinomina del codice di un ambito è rifiutata, con l&apos;elenco, se anche una sola feature non si può adeguare.</li>

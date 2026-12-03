@@ -1,13 +1,13 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { ScopeOverview } from "./ScopeOverview";
+import { ScopeOverview, nrtTone } from "./ScopeOverview";
 
 const DEFAULT_SCOPES = [
   { id: "s1", code: "FdR3", name: "Fondo", area: null, feature_count: 2, status_counts: { implemented: 2 }, running_count: 2, nrt_pass_rate: 0.8, deletable: true },
   { id: "s2", code: "CUP", name: "Cup", area: null, feature_count: 1, status_counts: { draft: 1 }, nrt_pass_rate: null, deletable: false },
 ];
-const mocks = vi.hoisted(() => ({ can: vi.fn(), scopes: [] as unknown[] }));
+const mocks = vi.hoisted(() => ({ can: vi.fn(), scopes: [] as unknown[], reorder: vi.fn() }));
 
 vi.mock("@/hooks/usePermissions", () => ({ usePermissions: () => ({ can: mocks.can }) }));
 vi.mock("@/hooks/useTestLifecycle", () => ({
@@ -16,11 +16,13 @@ vi.mock("@/hooks/useTestLifecycle", () => ({
     isError: false,
     data: mocks.scopes,
   }),
+  useReorderTlScopes: () => ({ mutate: mocks.reorder, isPending: false }),
 }));
 
 beforeEach(() => {
   mocks.scopes = DEFAULT_SCOPES;
   mocks.can.mockReset();
+  mocks.reorder.mockReset();
   mocks.can.mockReturnValue(true);
 });
 
@@ -88,5 +90,73 @@ describe("ScopeOverview", () => {
     expect(button).toBeDisabled();
     expect(button).toHaveAttribute("title", expect.stringContaining("non eliminabile"));
     expect(screen.getByRole("button", { name: "Elimina ambito FdR3" })).toBeEnabled();
+  });
+
+  it("heads each area with its scopes and features", () => {
+    render(<ScopeOverview />);
+    expect(screen.getByText("2 ambiti · 3 feature")).toBeInTheDocument();
+  });
+
+  it("colours the NRT pass rate by threshold", () => {
+    expect(nrtTone(0.95).color).toBe("var(--success)");
+    expect(nrtTone(0.8).color).toBe("var(--warning-ink)");
+    expect(nrtTone(0.5).color).toBe("var(--danger)");
+  });
+
+  it("shows the progress of the features as a bar", () => {
+    render(<ScopeOverview />);
+    expect(screen.getByRole("img", { name: "Avanzamento: Implementata 2" })).toBeInTheDocument();
+  });
+
+  it("orders the cards of an area by position", () => {
+    mocks.scopes = [
+      { ...DEFAULT_SCOPES[0], position: 1 },
+      { ...DEFAULT_SCOPES[1], position: 0 },
+    ];
+    render(<ScopeOverview />);
+    const names = screen.getAllByRole("button", { pressed: false }).map((b) => b.textContent);
+    expect(names[0]).toContain("Cup");
+    expect(names[1]).toContain("Fondo");
+  });
+
+  it("moves a card with the arrow keys on its handle", async () => {
+    render(<ScopeOverview />);
+    screen.getByRole("button", { name: "Sposta ambito FdR3" }).focus();
+    await userEvent.keyboard("{ArrowRight}");
+    expect(mocks.reorder).toHaveBeenCalledWith(["s2", "s1"], expect.anything());
+    mocks.reorder.mockReset();
+    await userEvent.keyboard("{ArrowLeft}");
+    expect(mocks.reorder).not.toHaveBeenCalled(); // already the first card
+  });
+
+  it("drags a card onto another of the same area", () => {
+    render(<ScopeOverview />);
+    const dataTransfer = { setData: vi.fn(), effectAllowed: "", dropEffect: "" };
+    const target = screen.getByRole("button", { name: /^Cup/ }).parentElement!;
+    fireEvent.dragStart(screen.getByRole("button", { name: "Sposta ambito FdR3" }), { dataTransfer });
+    fireEvent.dragOver(target, { dataTransfer });
+    fireEvent.drop(target, { dataTransfer });
+    expect(mocks.reorder).toHaveBeenCalledWith(["s2", "s1"], expect.anything());
+  });
+
+  it("does not drop a card into another area", () => {
+    mocks.scopes = [
+      { ...DEFAULT_SCOPES[0], area: "Core" },
+      { ...DEFAULT_SCOPES[1], area: "Core", id: "s3", code: "C3", name: "Terzo" },
+      { ...DEFAULT_SCOPES[1], area: "Touchpoint" },
+    ];
+    render(<ScopeOverview />);
+    const dataTransfer = { setData: vi.fn(), effectAllowed: "", dropEffect: "" };
+    const other = screen.getByRole("button", { name: /^Cup/ }).parentElement!;
+    fireEvent.dragStart(screen.getByRole("button", { name: "Sposta ambito FdR3" }), { dataTransfer });
+    fireEvent.dragOver(other, { dataTransfer });
+    fireEvent.drop(other, { dataTransfer });
+    expect(mocks.reorder).not.toHaveBeenCalled();
+  });
+
+  it("hides the move handle without manage:tl_scopes", () => {
+    mocks.can.mockReturnValue(false);
+    render(<ScopeOverview />);
+    expect(screen.queryByRole("button", { name: /Sposta ambito/ })).not.toBeInTheDocument();
   });
 });

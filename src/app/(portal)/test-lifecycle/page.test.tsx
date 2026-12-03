@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { TlFeatureFilters } from "@/types/test-lifecycle";
 import TestLifecyclePage from "./page";
 
@@ -45,6 +45,7 @@ vi.mock("@/hooks/useTestLifecycle", () => ({
     ],
     isLoading: false,
   }),
+  useReorderTlScopes: () => ({ mutate: vi.fn(), isPending: false }),
   useCreateTlScope: () => ({ mutate: vi.fn(), reset: vi.fn(), isPending: false, error: null }),
   useUpdateTlScope: () => ({ mutate: vi.fn(), reset: vi.fn(), isPending: false, error: null }),
   useCreateTlScopeEpic: () => ({ mutateAsync: vi.fn(), isPending: false }),
@@ -56,6 +57,18 @@ vi.mock("@/hooks/useTestLifecycle", () => ({
   useTlGitStatus: () => ({ data: { configured: false }, isLoading: false }),
   useTlGitSync: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }));
+
+// the selected scope is remembered in localStorage: a fresh store per test
+const storage = new Map<string, string>();
+beforeEach(() => {
+  storage.clear();
+  vi.stubGlobal("localStorage", {
+    getItem: (key: string) => storage.get(key) ?? null,
+    setItem: (key: string, value: string) => storage.set(key, value),
+    removeItem: (key: string) => storage.delete(key),
+  });
+});
+afterEach(() => vi.unstubAllGlobals());
 
 describe("TestLifecyclePage", () => {
   beforeEach(() => {
@@ -73,6 +86,32 @@ describe("TestLifecyclePage", () => {
     } satisfies TlFeatureFilters);
     expect(screen.getByLabelText("Stato")).toHaveValue("draft");
     expect(screen.getByLabelText("Ambito")).toHaveValue("s1");
+  });
+
+  it("remembers the selected scope when the page is opened again", async () => {
+    const { unmount } = render(<TestLifecyclePage />);
+    await userEvent.click(screen.getByRole("button", { name: /^Fondo rischi/ }));
+    unmount();
+    render(<TestLifecyclePage />);
+    expect(screen.getByRole("button", { name: /^Fondo rischi/ })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByLabelText("Ambito")).toHaveValue("s1");
+    expect(mocks.useTlFeatures).toHaveBeenLastCalledWith({ scope_id: "s1" });
+  });
+
+  it("forgets the selected scope when it is deselected", async () => {
+    render(<TestLifecyclePage />);
+    const card = screen.getByRole("button", { name: /^Fondo rischi/ });
+    await userEvent.click(card);
+    await userEvent.click(card);
+    expect(storage.size).toBe(0);
+    expect(screen.getByLabelText("Ambito")).toHaveValue("");
+  });
+
+  it("ignores a remembered scope that no longer exists", () => {
+    storage.set("qa-hub.test-lifecycle.scope", "gone");
+    render(<TestLifecyclePage />);
+    expect(mocks.useTlFeatures).toHaveBeenLastCalledWith({});
+    expect(screen.getByLabelText("Ambito")).toHaveValue("");
   });
 
   it("dialog opened after selecting a scope pre-selects it", async () => {

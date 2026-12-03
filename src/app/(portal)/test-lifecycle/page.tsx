@@ -13,7 +13,11 @@ import { ScopeOverview } from "@/components/test-lifecycle/ScopeOverview";
 import { TlDeleteDialog, type TlDeleteTarget } from "@/components/test-lifecycle/TlDeleteDialog";
 import type { TlFeatureFilters, TlScope } from "@/types/test-lifecycle";
 import { Gate } from "@/lib/permissions";
-import { useTlIssues } from "@/hooks/useTestLifecycle";
+import { useTlIssues, useTlScopes } from "@/hooks/useTestLifecycle";
+import { useStoredValue } from "@/lib/stored-value";
+
+/** localStorage key of the last scope selected on the list page. */
+const SCOPE_KEY = "qa-hub.test-lifecycle.scope";
 
 export default function TestLifecyclePage() {
   const { status } = useSession();
@@ -22,16 +26,19 @@ export default function TestLifecyclePage() {
   // Remounting the manager (new key) is how it opens straight on a scope's edit form.
   const [scopesDialog, setScopesDialog] = useState<{ key: number; edit?: TlScope }>({ key: 0 });
   const [deleteTarget, setDeleteTarget] = useState<TlDeleteTarget | null>(null);
-  const [filters, setFilters] = useState<TlFeatureFilters>({});
+  const [otherFilters, setOtherFilters] = useState<Omit<TlFeatureFilters, "scope_id">>({});
   const openIssues = useTlIssues({ status: "open" }).data?.length ?? 0;
-  const scopeId = filters.scope_id;
-  const selectScope = (id: string | undefined) =>
-    setFilters((prev) => {
-      const next = { ...prev };
-      if (id) next.scope_id = id;
-      else delete next.scope_id;
-      return next;
-    });
+  // the scope worked on is remembered across pages and visits; one deleted meanwhile is ignored
+  const [storedScopeId, setStoredScopeId] = useStoredValue(SCOPE_KEY);
+  const { data: scopes } = useTlScopes();
+  const scopeId =
+    storedScopeId && (!scopes || scopes.some((s) => s.id === storedScopeId)) ? storedScopeId : undefined;
+  const selectScope = (id: string | undefined) => setStoredScopeId(id ?? null);
+  const filters: TlFeatureFilters = scopeId ? { ...otherFilters, scope_id: scopeId } : otherFilters;
+  const setFilters = ({ scope_id, ...rest }: TlFeatureFilters) => {
+    setOtherFilters(rest);
+    if (scope_id !== scopeId) selectScope(scope_id || undefined);
+  };
 
   const openScopes = (edit?: TlScope) => {
     setScopesDialog((prev) => ({ key: prev.key + 1, edit }));
