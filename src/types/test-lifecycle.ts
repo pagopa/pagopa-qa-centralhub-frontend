@@ -38,6 +38,8 @@ export interface TlScope {
   repo_folder: string | null;
   owner_team: string | null;
   next_feature_number: number;
+  /** Order of the card within its area (drag & drop); null: after the others. */
+  position?: number | null;
   created_at: string;
   updated_at: string;
   feature_count: number;

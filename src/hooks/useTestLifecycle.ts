@@ -138,6 +138,38 @@ export function useUpdateTlScope() {
   });
 }
 
+/**
+ * Order of the scope cards of an area (ids, first card first). The cards move at once; on error
+ * they go back where they were.
+ */
+export function useReorderTlScopes() {
+  const qc = useQueryClient();
+  const key = ["tl", "scopes"];
+  return useMutation({
+    mutationFn: (scopeIds: string[]) =>
+      apiClient<TlScope[]>(`${BASE}/scopes/order`, {
+        method: "PUT",
+        body: JSON.stringify({ scope_ids: scopeIds }),
+      }),
+    onMutate: async (scopeIds: string[]) => {
+      await qc.cancelQueries({ queryKey: key, exact: true });
+      const previous = qc.getQueryData<TlScope[]>(key);
+      if (previous) {
+        const rank = new Map(scopeIds.map((id, i) => [id, i]));
+        qc.setQueryData<TlScope[]>(
+          key,
+          previous.map((s) => (rank.has(s.id) ? { ...s, position: rank.get(s.id) } : s)),
+        );
+      }
+      return { previous };
+    },
+    onError: (_err, _ids, context) => {
+      if (context?.previous) qc.setQueryData(key, context.previous);
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: key, exact: true }),
+  });
+}
+
 // ── Features ──────────────────────────────────────────────────────────────────
 
 export function useTlFeatures(filters: TlFeatureFilters = {}) {
