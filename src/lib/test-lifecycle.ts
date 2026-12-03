@@ -172,6 +172,9 @@ export function transitionBlockReasons(
 // ── Tag standard (mirror of backend app/services/test_lifecycle/tags.py) ────────
 
 export const TEST_TYPES = ["integration", "e2e", "api"] as const;
+
+/** The areas the QA team serves: every scope belongs to one of them (same list as the backend). */
+export const SCOPE_AREAS = ["Core", "Touchpoint"] as const;
 export type TestType = (typeof TEST_TYPES)[number];
 export const STATUS_TAGS = ["runnable", "skip", "broken"] as const;
 export type StatusTag = (typeof STATUS_TAGS)[number];

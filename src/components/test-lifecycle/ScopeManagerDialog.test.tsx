@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/api";
@@ -11,7 +11,7 @@ const SCOPES: TlScope[] = [
     next_feature_number: 3, created_at: "", updated_at: "", feature_count: 2, status_counts: {}, running_count: 0, jira_qa_epic_key: null, jira_component: null, deletable: false,
   },
   {
-    id: "s2", code: "Vuoto", name: "Senza feature", area: null, repo_folder: null, owner_team: null,
+    id: "s2", code: "Vuoto", name: "Senza feature", area: "Touchpoint", repo_folder: null, owner_team: null,
     next_feature_number: 1, created_at: "", updated_at: "", feature_count: 0, status_counts: {}, running_count: 0, jira_qa_epic_key: null, jira_component: null, deletable: true,
   },
 ];
@@ -25,7 +25,8 @@ const mocks = vi.hoisted(() => ({
   create: vi.fn(),
   update: vi.fn(),
   createEpic: vi.fn(),
-  epicsQuery: vi.fn(),
+  epicQuery: vi.fn(),
+  epic: {} as Record<string, unknown>,
   updateError: null as unknown,
 }));
 
@@ -35,13 +36,9 @@ vi.mock("@/hooks/useTestLifecycle", () => ({
   useCreateTlScope: () => ({ mutate: mocks.create, reset: vi.fn(), isPending: false, error: null }),
   useUpdateTlScope: () => ({ mutate: mocks.update, reset: vi.fn(), isPending: false, error: mocks.updateError }),
   useCreateTlScopeEpic: () => ({ mutateAsync: mocks.createEpic, isPending: false }),
-  useTlJiraEpics: (q: string, enabled: boolean) => {
-    mocks.epicsQuery(q, enabled);
-    return {
-      data: enabled ? [{ role: "qa_epic", key: "PQ-495", summary: "[QA Epic] Fondo rischi", verified: true }] : undefined,
-      isFetching: false,
-      isError: false,
-    };
+  useTlJiraEpic: (key: string | null) => {
+    mocks.epicQuery(key);
+    return key ? { isFetching: false, isError: false, error: null, ...mocks.epic } : { isFetching: false, isError: false };
   },
 }));
 
@@ -49,7 +46,10 @@ beforeEach(() => {
   mocks.create.mockReset();
   mocks.update.mockReset();
   mocks.createEpic.mockReset();
-  mocks.epicsQuery.mockReset();
+  mocks.epicQuery.mockReset();
+  mocks.epic = {
+    data: { role: "qa_epic", key: "PQ-495", summary: "[QA Epic] Fondo rischi", url: "https://jira.test/browse/PQ-495", verified: true },
+  };
   mocks.updateError = null;
 });
 
@@ -104,28 +104,58 @@ describe("ScopeManagerDialog", () => {
     await userEvent.click(screen.getByRole("button", { name: "Nuovo ambito" }));
     await userEvent.type(screen.getByLabelText("Codice"), "Pag");
     await userEvent.type(screen.getByLabelText("Nome"), "Pagamenti");
+    await userEvent.selectOptions(screen.getByLabelText("Area"), "Core");
     await userEvent.type(screen.getByLabelText("Epic QA"), "PQ-10");
     await userEvent.type(screen.getByLabelText("Componente Jira"), "PAGAMENTI");
     await userEvent.click(screen.getByRole("button", { name: "Salva" }));
     expect(mocks.create).toHaveBeenCalledWith(
-      expect.objectContaining({ code: "Pag", jira_qa_epic_key: "PQ-10", jira_component: "PAGAMENTI" }),
+      expect.objectContaining({
+        code: "Pag", area: "Core", owner_team: null, jira_qa_epic_key: "PQ-10", jira_component: "PAGAMENTI",
+      }),
       expect.anything(),
     );
     expect(screen.queryByRole("button", { name: "Crea Epic QA" })).toBeNull(); // ambito non ancora salvato
   });
 
-  it("picks an existing epic from the search and saves its key", async () => {
+  it("turns a pasted Jira link into the key and shows the epic when leaving the field", async () => {
     render(<ScopeManagerDialog open onOpenChange={() => {}} />);
     await userEvent.click(screen.getByRole("button", { name: "Modifica ambito FdR3" }));
-    await userEvent.type(screen.getByLabelText("Epic QA"), "Fondo");
-    await waitFor(() => expect(mocks.epicsQuery).toHaveBeenCalledWith("Fondo", true));
-    await userEvent.click(await screen.findByRole("option", { name: /PQ-495/ }));
-    expect(screen.getByLabelText("Epic QA")).toHaveValue("PQ-495");
+    const field = screen.getByLabelText("Epic QA");
+    await userEvent.type(field, "https://pagopa.atlassian.net/browse/PQ-495");
+    expect(mocks.epicQuery).not.toHaveBeenCalledWith("PQ-495");
+    await userEvent.tab();
+    expect(field).toHaveValue("PQ-495");
+    expect(mocks.epicQuery).toHaveBeenLastCalledWith("PQ-495");
+    expect(screen.getByRole("link", { name: /PQ-495/ })).toHaveAttribute("href", "https://jira.test/browse/PQ-495");
+    expect(screen.getByText("[QA Epic] Fondo rischi")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Salva" }));
     expect(mocks.update).toHaveBeenCalledWith(
       expect.objectContaining({ id: "s1", jira_qa_epic_key: "PQ-495" }),
       expect.anything(),
     );
+  });
+
+  it("says when what was typed is not a key or a link", async () => {
+    render(<ScopeManagerDialog open onOpenChange={() => {}} />);
+    await userEvent.click(screen.getByRole("button", { name: "Modifica ambito FdR3" }));
+    const field = screen.getByLabelText("Epic QA");
+    await userEvent.type(field, "PQ-832 [[QA Epic] Gestione Evoluta Commissioni GEC");
+    await userEvent.tab();
+    expect(field).toHaveAccessibleDescription(
+      "Scrivi la chiave dell'Epic (es. PQ-495) o incolla il suo link Jira.",
+    );
+  });
+
+  it("says when the epic is not found on Jira", async () => {
+    mocks.epic = {
+      isError: true,
+      error: new ApiError(422, { detail: { code: "jira_issue_not_found", message: "L'issue Jira PQ-404 non esiste" } }),
+    };
+    render(<ScopeManagerDialog open onOpenChange={() => {}} />);
+    await userEvent.click(screen.getByRole("button", { name: "Modifica ambito FdR3" }));
+    await userEvent.type(screen.getByLabelText("Epic QA"), "pq-404");
+    await userEvent.tab();
+    expect(screen.getByLabelText("Epic QA")).toHaveAccessibleDescription("L'issue Jira PQ-404 non esiste");
   });
 
   it("creates the QA epic on Jira and fills the field", async () => {
@@ -146,6 +176,43 @@ describe("ScopeManagerDialog", () => {
     render(<ScopeManagerDialog open onOpenChange={() => {}} />);
     await userEvent.click(screen.getByRole("button", { name: "Modifica ambito FdR3" }));
     expect(screen.getByLabelText("Epic QA")).toHaveAccessibleDescription("PQ-12 non è un'Epic");
+  });
+
+  it("requires an area among Core and Touchpoint", async () => {
+    render(
+      <ScopeManagerDialog open onOpenChange={() => {}} initialEditScope={{ ...SCOPES[1], area: null }} />,
+    );
+    const area = screen.getByLabelText("Area");
+    expect(Array.from(area.querySelectorAll("option")).map((o) => o.textContent)).toEqual([
+      "Scegli un'area…", "Core", "Touchpoint",
+    ]);
+    expect(screen.getByRole("button", { name: "Salva" })).toBeDisabled();
+    await userEvent.selectOptions(area, "Core");
+    await userEvent.click(screen.getByRole("button", { name: "Salva" }));
+    expect(mocks.update).toHaveBeenCalledWith(expect.objectContaining({ area: "Core" }), expect.anything());
+  });
+
+  it("shows a team owner equal to the area as empty and sends a different one", async () => {
+    render(
+      <ScopeManagerDialog open onOpenChange={() => {}} initialEditScope={{ ...SCOPES[1], owner_team: "Touchpoint" }} />,
+    );
+    const team = screen.getByLabelText("Team owner");
+    expect(team).toHaveValue("");
+    expect(screen.getByText(/solo se il team non coincide con l'area/)).toBeInTheDocument();
+    await userEvent.type(team, "Team Pagamenti");
+    await userEvent.click(screen.getByRole("button", { name: "Salva" }));
+    expect(mocks.update).toHaveBeenCalledWith(
+      expect.objectContaining({ owner_team: "Team Pagamenti" }),
+      expect.anything(),
+    );
+  });
+
+  it("shows why the backend refused the form instead of a generic message", () => {
+    mocks.updateError = new ApiError(422, {
+      detail: [{ loc: ["body", "area"], msg: "Value error, Area non valida: scegli tra Core e Touchpoint" }],
+    });
+    render(<ScopeManagerDialog open onOpenChange={() => {}} initialEditScope={SCOPES[1]} />);
+    expect(screen.getByRole("alert")).toHaveTextContent("Area non valida: scegli tra Core e Touchpoint");
   });
 
   it("lists a delete icon per scope and reports the chosen scope", async () => {
