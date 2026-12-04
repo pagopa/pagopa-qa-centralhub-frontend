@@ -53,6 +53,7 @@ vi.mock("@/hooks/useTestLifecycle", () => ({
   useCreateTlFeature: () => ({ mutate: vi.fn(), isPending: false, error: null }),
   useCreateTlFeatureFromFile: () => ({ mutate: vi.fn(), isPending: false, error: null }),
   useTlImportPreview: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useTlCategoryTags: () => ({ data: [] }),
   useTlIssues: () => ({ data: [], isLoading: false, isError: false }),
   useTlGitStatus: () => ({ data: { configured: false }, isLoading: false }),
   useTlGitSync: () => ({ mutateAsync: vi.fn(), isPending: false }),

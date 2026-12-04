@@ -28,6 +28,7 @@ vi.mock("./MoveFeaturesDialog", () => ({
 vi.mock("@/hooks/useTestLifecycle", () => ({
   useTlFeatures: mocks.useTlFeatures,
   useTlScopes: () => ({ data: [{ id: "s1", code: "FdR3", name: "Fondo rischi" }] }),
+  useTlCategoryTags: () => ({ data: ["e2e", "smoke"] }),
 }));
 vi.mock("@/hooks/useUsers", () => ({
   useUsers: () => ({ data: { items: [{ id: "u1", email: "a@x.it", name: "Anna Rossi" }] } }),

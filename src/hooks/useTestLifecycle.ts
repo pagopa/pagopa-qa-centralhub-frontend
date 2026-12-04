@@ -1,5 +1,5 @@
 import { useSession } from "next-auth/react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api";
 import type {
   TlBranchSync,
@@ -181,6 +181,8 @@ export function useTlFeatures(filters: TlFeatureFilters = {}) {
   return useQuery<TlFeatureListItem[]>({
     queryKey: ["tl", "features", filters],
     queryFn: () => apiClient<TlFeatureListItem[]>(`${BASE}/features${qs ? `?${qs}` : ""}`),
+    // a new filter (e.g. while typing a tag) keeps the current rows until the new ones arrive
+    placeholderData: keepPreviousData,
   });
 }
 
