@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { Eye, Trash2 } from "lucide-react";
-import { ROW_ICON_CLASS, SECONDARY_BUTTON_CLASS, SELECT_CLASS, INPUT_CLASS } from "@/components/ui/formStyles";
+import { ROW_ICON_CLASS, SECONDARY_BUTTON_CLASS, SELECT_CLASS } from "@/components/ui/formStyles";
 import { Gate } from "@/lib/permissions";
 import { useTlFeatures, useTlScopes } from "@/hooks/useTestLifecycle";
 import { useUsers } from "@/hooks/useUsers";
@@ -11,6 +11,7 @@ import { FEATURE_STATUS_LABEL } from "@/lib/test-lifecycle";
 import type { TlFeatureFilters, TlFeatureStatus } from "@/types/test-lifecycle";
 import { FeatureStatusBadge } from "./FeatureStatusBadge";
 import { MoveFeaturesDialog } from "./MoveFeaturesDialog";
+import { TagFilterInput } from "./TagFilterInput";
 import { TlDeleteDialog, type TlDeleteTarget } from "./TlDeleteDialog";
 
 const LABEL_CLASS = "flex flex-col gap-1 font-mono text-[11px] uppercase text-text-muted";
@@ -27,7 +28,6 @@ export function FeatureTable({
   onFiltersChange: (filters: TlFeatureFilters) => void;
 }) {
   const { data: features, isLoading, isError } = useTlFeatures(filters);
-  const [tags,setTags] = useState(filters.tags);
   const { data: scopes } = useTlScopes();
   const { data: users } = useUsers();
   const [deleteTarget, setDeleteTarget] = useState<TlDeleteTarget | null>(null);
@@ -97,17 +97,7 @@ export function FeatureTable({
             ))}
           </select>
         </label>
-        <label className={LABEL_CLASS}>
-          Tags (separati da virgola)
-          <input
-            type="text"
-            className={INPUT_CLASS}
-            placeholder="e2e,runnable,smoke,ecc..."
-            value={tags ?? filters.tags}
-            onChange={(e) => setTags(e.target.value)}
-            onBlur={(e) => setFilter("tags", e.target.value)}
-          />
-        </label>
+        <TagFilterInput value={filters.tags} onChange={(tags) => setFilter("tags", tags ?? "")} />
       </div>
 
       {isError ? (
