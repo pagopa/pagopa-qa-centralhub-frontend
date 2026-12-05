@@ -285,6 +285,27 @@ describe("FeatureMetaPanel", () => {
       expect(mocks.mutate).not.toHaveBeenCalled();
     });
 
+    it("shows the implementation task created on approval and never wipes it on blur", () => {
+      const rev = revision({ status: "approved" });
+      const props = { revision: rev, readOnly: false, onSaveRevision: vi.fn().mockResolvedValue(rev) };
+      const { rerender } = render(<FeatureMetaPanel {...props} feature={feature(rev, { jira_impl_key: null })} />);
+      rerender(<FeatureMetaPanel {...props} feature={feature(rev, { jira_impl_key: "PQ-909" })} />);
+      const input = screen.getByLabelText("Jira implementazione");
+      expect(input).toHaveValue("PQ-909");
+      fireEvent.blur(input);
+      expect(mocks.mutate).not.toHaveBeenCalled();
+    });
+
+    it("keeps a Jira key being edited when the feature changes under it", () => {
+      const rev = revision();
+      const props = { revision: rev, readOnly: false, onSaveRevision: vi.fn().mockResolvedValue(rev) };
+      const { rerender } = render(<FeatureMetaPanel {...props} feature={feature(rev, { jira_impl_key: null })} />);
+      const input = screen.getByLabelText("Jira implementazione");
+      fireEvent.change(input, { target: { value: "PQ-5" } });
+      rerender(<FeatureMetaPanel {...props} feature={feature(rev, { jira_impl_key: "PQ-909" })} />);
+      expect(input).toHaveValue("PQ-5");
+    });
+
     it("hides the create button when a key is set, when read-only, or past draft", () => {
       const { unmount } = renderPanel();
       expect(screen.queryByRole("button", { name: "Crea task" })).toBeNull();

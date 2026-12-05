@@ -46,6 +46,14 @@ function toRevisionDraft(r: TlRevision | null): RevisionDraft {
 
 const orNull = (v: string) => v.trim() || null;
 
+const JIRA_FIELDS = ["jira_design_key", "jira_impl_key", "jira_qa_epic_key"] as const;
+type JiraKeys = Record<(typeof JIRA_FIELDS)[number], string | null>;
+const jiraKeysOf = (f: TlFeatureDetail): JiraKeys => ({
+  jira_design_key: f.jira_design_key,
+  jira_impl_key: f.jira_impl_key,
+  jira_qa_epic_key: f.jira_qa_epic_key,
+});
+
 function diffRevision(saved: RevisionDraft, next: RevisionDraft): RevisionPatch {
   const patch: RevisionPatch = {};
   if (next.title !== saved.title && next.title.trim()) patch.title = next.title.trim();
@@ -194,14 +202,18 @@ export function FeatureMetaPanel({
     return registerFlush(flush, () => Object.keys(pendingJiraRef.current()).length > 0);
   }, [registerFlush, readOnly, feature.id]);
 
-  // A design task created while the panel is mounted (button here or Jira tab): show its key, so the
-  // empty local value is never read as an unsaved "clear" and sent on blur or Ctrl+S.
-  const [seenDesignKey, setSeenDesignKey] = useState(feature.jira_design_key);
-  if (seenDesignKey !== feature.jira_design_key) {
-    setSeenDesignKey(feature.jira_design_key);
-    if (jira.jira_design_key === "" && feature.jira_design_key) {
-      setJira({ ...jira, jira_design_key: feature.jira_design_key });
+  // A Jira key set while the panel is mounted (design task button, Jira tab, implementation task
+  // created on approval): show it, so the stale local value is never read as an unsaved "clear"
+  // and sent on blur or Ctrl+S. A value the user is editing is left alone.
+  const [seenKeys, setSeenKeys] = useState(() => jiraKeysOf(feature));
+  const serverKeys = jiraKeysOf(feature);
+  if (JIRA_FIELDS.some((k) => seenKeys[k] !== serverKeys[k])) {
+    setSeenKeys(serverKeys);
+    const next = { ...jira };
+    for (const k of JIRA_FIELDS) {
+      if (orNull(jira[k]) === seenKeys[k]) next[k] = serverKeys[k] ?? "";
     }
+    setJira(next);
   }
 
   // Repository path: chosen until the feature is published, then it is the published one.
