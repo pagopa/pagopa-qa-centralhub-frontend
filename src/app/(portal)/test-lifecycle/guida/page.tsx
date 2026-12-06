@@ -206,12 +206,12 @@ function Design() {
           items={[
             <>Il reviewer apre la feature e usa il tab <strong>Review</strong> per commentare la feature o un singolo scenario (pulsante &quot;Commenta&quot; sulla scheda).</>,
             <><strong>Richiedi modifiche</strong> (con una nota obbligatoria) riporta la feature in bozza all&apos;owner.</>,
-            <><strong>Approva</strong> chiude la progettazione: la revisione viene salvata nello Storico, l&apos;hub apre la PR e crea il task Jira di implementazione.</>,
+            <><strong>Approva</strong> chiude la progettazione: la revisione viene salvata nello Storico, l&apos;hub chiude il task Jira di progettazione, crea quello di implementazione e apre la PR, che porta in testa la chiave del task di implementazione.</>,
             <><strong>Ritira in bozza</strong>: finché la revisione è in review, l&apos;owner di progettazione può ritirare l&apos;invio e tornare in bozza, senza nota.</>,
             <><strong>Riporta in review</strong>: dopo l&apos;approvazione, e finché la PR non è stata mergiata, il reviewer può ritirare l&apos;approvazione. La PR su GitHub resta aperta con la versione approvata in precedenza: non mergiarla finché la revisione non è di nuovo approvata. Alla nuova approvazione l&apos;hub aggiorna la stessa PR, senza crearne un&apos;altra né un altro task Jira.</>,
           ]}
         />
-        <p>Durante la review si può cambiare solo il reviewer; owner e chiave Jira si modificano solo in bozza.</p>
+        <p>Durante la review si possono cambiare il reviewer e l&apos;owner di implementazione; owner di progettazione e chiave Jira si modificano solo in bozza.</p>
       </Section>
     </>
   );
@@ -225,7 +225,7 @@ function GitTab() {
           title="Esempio: dall'approvazione a Implementata"
           steps={[
             { place: "QA Hub", title: "Approva", example: "FEAT_011_FdR3 revisione 1" },
-            { place: "GitHub", title: "L'hub apre la PR", example: <>Branch <Mono>qa-hub/FEAT_011_FdR3-r1</Mono> → <Mono>main</Mono></> },
+            { place: "GitHub", title: "L'hub apre la PR", example: <>Branch <Mono>qa-hub/PQ-502-FEAT_011_FdR3-r1</Mono> → <Mono>main</Mono>, titolo «PQ-502 [FEAT_011_FdR3] …»</> },
             { place: "GitHub", title: "Review e merge del team", example: "CODEOWNERS" },
             { place: "QA Hub", title: "Sync", example: "Ogni 5 minuti o \"Sincronizza ora\"" },
             { place: "QA Hub", title: "Implementata", example: "Il file su main è la versione pubblicata" },
@@ -301,8 +301,8 @@ function JiraTab() {
         ]}
       />
       <ul className="list-disc pl-5 flex flex-col gap-1">
-        <li><strong>Progettazione</strong> (&quot;Progettazione Scenari e casi di test&quot;): si crea dal tab Jira mentre la feature è in bozza; serve per inviare in review.</li>
-        <li><strong>Implementazione</strong> (&quot;Implementazione suite di TA&quot;): la prova a creare l&apos;hub all&apos;approvazione. Quando la feature è <strong>Progettata</strong> (anche dopo una riapertura) e il task non c&apos;è, chi ha il permesso di modifica può crearlo dal pulsante <strong>Crea task Implementazione</strong>; se Jira non risponde compare l&apos;errore e il pulsante diventa <strong>Riprova task Implementazione</strong>.</li>
+        <li><strong>Progettazione</strong> (&quot;Progettazione Scenari e casi di test&quot;): si crea dal tab Jira mentre la feature è in bozza; serve per inviare in review. Poi segue la review: l&apos;invio in review lo porta in <strong>In Review</strong>, le modifiche richieste (o il ritiro in bozza) in <strong>In Progress</strong>, l&apos;approvazione in <strong>Done</strong>; ritirando l&apos;approvazione torna in <strong>In Review</strong>. Se Jira non risponde il passaggio nell&apos;hub vale comunque e lo Storico lo segnala.</li>
+        <li><strong>Implementazione</strong> (&quot;Implementazione suite di TA&quot;): la prova a creare l&apos;hub all&apos;approvazione, prima di aprire la PR: la sua chiave dà il nome al branch (<Code>qa-hub/&lt;chiave&gt;-&lt;codice&gt;-r&lt;N&gt;</Code>) e apre il titolo della PR, così al merge Jira chiude il task di implementazione. Una revisione che ha già un branch di lavoro (riapertura, import) lo tiene. Quando la feature è <strong>Progettata</strong> (anche dopo una riapertura) e il task non c&apos;è, chi ha il permesso di modifica può crearlo dal pulsante <strong>Crea task Implementazione</strong>; se Jira non risponde compare l&apos;errore e il pulsante diventa <strong>Riprova task Implementazione</strong>.</li>
         <li>Ogni task ha etichetta <Code>testing</Code>, sta sempre sotto un&apos;Epic QA (quella della feature o dell&apos;ambito: se mancano entrambe l&apos;Epic va indicata prima di creare il task, e viene salvata sulla feature), ha il componente dell&apos;ambito ed è collegato (&quot;relates to&quot;) all&apos;Epic/Story di prodotto. L&apos;Epic QA è il <strong>padre</strong> del task, così il task compare nelle board dell&apos;Epic: se il task esisteva già su Jira con lo stesso titolo, l&apos;hub lo riusa e lo sposta sotto l&apos;Epic QA; se come issue di prodotto è indicata la stessa Epic QA, il &quot;relates to&quot; non viene creato.</li>
         <li>Se un task con lo stesso titolo esiste già, l&apos;hub lo ricollega invece di crearne un doppione. Le chiavi scritte a mano vengono verificate su Jira.</li>
       </ul>

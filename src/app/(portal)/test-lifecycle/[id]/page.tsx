@@ -102,7 +102,7 @@ function FeatureDetail({ feature, refetch }: { feature: TlFeatureDetail; refetch
   const sessionReady = sessionStatus === "authenticated";
   const editable =
     !!feature.working_revision && feature.working_revision.status === "draft" && can("edit:tl_feature") && sessionReady;
-  // R17: during review only the reviewer can still be reassigned.
+  // R17: during review the reviewer (and the implementation owner) can still be reassigned.
   const reviewerEditable =
     !!feature.working_revision &&
     (feature.working_revision.status === "draft" || feature.working_revision.status === "in_review") &&

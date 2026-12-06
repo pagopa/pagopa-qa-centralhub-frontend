@@ -364,6 +364,8 @@ const EVENT_LABEL: Record<string, string> = {
   "tl.jira.task_created": "Task Jira creato",
   "tl.jira.task_linked": "Task Jira collegato",
   "tl.jira.refreshed": "Stato Jira aggiornato",
+  "tl.jira.status_changed": "Task Jira di progettazione spostato",
+  "tl.jira.status_failed": "Task Jira di progettazione non spostato",
   "tl.feature.running": "Feature in esecuzione (prima run NRT)",
   "tl.feature.migrated": "Feature migrata da Confluence",
   "tl.feature.aligned": "File allineato allo standard QA Hub",
