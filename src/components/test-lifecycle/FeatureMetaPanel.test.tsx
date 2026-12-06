@@ -183,13 +183,14 @@ describe("FeatureMetaPanel", () => {
     expect(screen.queryByRole("link", { name: /javascript/ })).not.toBeInTheDocument();
   });
 
-  it("keeps only the reviewer editable while the revision is in review", async () => {
+  it("keeps only the reviewer and the implementation owner editable while the revision is in review", async () => {
     renderPanel({ rev: revision({ status: "in_review" }), readOnly: true, reviewerEditable: true });
     expect(screen.queryByRole("combobox", { name: "Owner design" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("combobox", { name: "Owner implementazione" })).not.toBeInTheDocument();
     expect(screen.getByLabelText("Jira progettazione")).toHaveAttribute("readonly");
     await userEvent.selectOptions(screen.getByRole("combobox", { name: "Reviewer" }), "");
     expect(mocks.mutate).toHaveBeenCalledWith({ id: "f1", reviewer_id: null }, expect.anything());
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Owner implementazione" }), "u2");
+    expect(mocks.mutate).toHaveBeenCalledWith({ id: "f1", impl_owner_id: "u2" }, expect.anything());
   });
 
   it("is fully read-only when the reviewer is not editable either", () => {

@@ -118,9 +118,9 @@ export const TITLE_REQUIRED = "Il titolo è obbligatorio";
  * requirements, Epic/Story or reverse engineering, estimates). Local values are
  * seeded once; the page remounts the panel on reload.
  *
- * `readOnly` locks everything except the reviewer picker, which follows
- * `reviewerEditable` (the reviewer can be reassigned while the revision is in
- * review). Pickers list only active users.
+ * `readOnly` locks everything except the reviewer and implementation owner
+ * pickers, which follow `reviewerEditable` (both can be reassigned while the
+ * revision is in review). Pickers list only active users.
  */
 export function FeatureMetaPanel({
   feature,
@@ -482,7 +482,7 @@ export function FeatureMetaPanel({
       <div className="grid gap-3 sm:grid-cols-3">
         {userSelect("Owner design", "design_owner_id")}
         {userSelect("Reviewer", "reviewer_id", reviewerEditable)}
-        {userSelect("Owner implementazione", "impl_owner_id")}
+        {userSelect("Owner implementazione", "impl_owner_id", reviewerEditable)}
       </div>
       </Section>
 
