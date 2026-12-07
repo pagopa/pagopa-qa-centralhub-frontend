@@ -120,7 +120,9 @@ function useRefresh(path: (id: string) => string) {
   return useMutation({
     mutationFn: (id: string) =>
       apiClient<ApplicationRow[]>(path(id), { method: "POST", body: JSON.stringify({ user }) }),
-    onSuccess: (rows) => {
+    onSuccess: async (rows) => {
+      // A status fetch started before the refresh would bring back the old versions.
+      await queryClient.cancelQueries({ queryKey: [...releaseStatusQueryKey, "status"] });
       queryClient.setQueryData<ReleaseStatus>([...releaseStatusQueryKey, "status"], (status) =>
         replaceRows(status, rows),
       );

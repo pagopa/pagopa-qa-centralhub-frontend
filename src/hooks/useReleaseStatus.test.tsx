@@ -162,6 +162,25 @@ describe("refresh mutations", () => {
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ["release-status", "application", "a1"] });
   });
 
+  it("does not let a status fetch started before the refresh overwrite the refreshed row", async () => {
+    api.apiClient.mockResolvedValue([row("a1", "1.1.0")]);
+    const { queryClient, wrapper } = setup();
+    queryClient.setQueryData(STATUS_KEY, status());
+    let resolveOld: (value: ReleaseStatus) => void = () => {};
+    const stale = queryClient.prefetchQuery({
+      queryKey: STATUS_KEY,
+      queryFn: () => new Promise<ReleaseStatus>((resolve) => (resolveOld = resolve)),
+    });
+    const { result } = renderHook(() => useRefreshApplication(), { wrapper });
+
+    result.current.mutate("a1");
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    resolveOld(status());
+    await stale;
+
+    expect(devVersion(queryClient, "a1")).toBe("1.1.0");
+  });
+
   it("refreshes one product through its endpoint", async () => {
     api.apiClient.mockResolvedValue([row("a1", "2.0.0"), row("a2", "2.0.0")]);
     const { queryClient, wrapper } = setup();
