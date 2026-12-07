@@ -5,6 +5,7 @@ import { apiClient } from "@/lib/api";
 import type {
   Application,
   ApplicationDetail,
+  ApplicationRow,
   ApplicationInput,
   CheckResult,
   EaComponent,
@@ -95,6 +96,50 @@ export function useTriggerReleaseSync() {
     onSettled: () =>
       queryClient.invalidateQueries({ queryKey: [...releaseStatusQueryKey, "sync-status"] }),
   });
+}
+
+/** Put refreshed rows in place in the cached status, matched by id. */
+function replaceRows(status: ReleaseStatus | undefined, rows: ApplicationRow[]): ReleaseStatus | undefined {
+  if (!status) return status;
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  return {
+    ...status,
+    areas: status.areas.map((area) => ({
+      ...area,
+      products: area.products.map((product) => ({
+        ...product,
+        applications: product.applications.map((app) => byId.get(app.id) ?? app),
+      })),
+    })),
+  };
+}
+
+function useRefresh(path: (id: string) => string) {
+  const queryClient = useQueryClient();
+  const user = useUserEmail();
+  return useMutation({
+    mutationFn: (id: string) =>
+      apiClient<ApplicationRow[]>(path(id), { method: "POST", body: JSON.stringify({ user }) }),
+    onSuccess: (rows) => {
+      queryClient.setQueryData<ReleaseStatus>([...releaseStatusQueryKey, "status"], (status) =>
+        replaceRows(status, rows),
+      );
+      queryClient.invalidateQueries({ queryKey: [...releaseStatusQueryKey, "summary"] });
+      for (const row of rows) {
+        queryClient.invalidateQueries({ queryKey: [...releaseStatusQueryKey, "application", row.id] });
+      }
+    },
+  });
+}
+
+/** Read the versions of one application right away (``POST /applications/{id}/refresh``). */
+export function useRefreshApplication() {
+  return useRefresh((id) => `${BASE}/applications/${encodeURIComponent(id)}/refresh`);
+}
+
+/** Read the versions of one product's visible applications right away. */
+export function useRefreshProduct() {
+  return useRefresh((id) => `${BASE}/products/${encodeURIComponent(id)}/refresh`);
 }
 
 export function useProducts() {

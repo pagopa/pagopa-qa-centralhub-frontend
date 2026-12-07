@@ -1,14 +1,17 @@
 import type { MouseEvent, ReactNode } from "react";
 import { ChartLine, LibraryBig, Rocket } from "lucide-react";
 import { GithubMark } from "@/components/release-status/GithubMark";
+import { REFRESH_BUSY_MESSAGE, RefreshButton, refreshErrorMessage } from "@/components/release-status/RefreshButton";
 import { RuntimeChips, StackChip, repoUrl } from "@/components/release-status/shared";
 import { TestMarkers } from "@/components/release-status/TestMarkers";
 import { VersionCell } from "@/components/release-status/VersionCell";
+import { useRefreshApplication } from "@/hooks/useReleaseStatus";
+import { Gate } from "@/lib/permissions";
 import type { ApplicationRow as Application, EnvTarget } from "@/types/release-status";
 
 /** Shared by the product header and the rows: application (with the repo version), DEV, UAT, PROD, links. */
 export const RELEASE_GRID =
-  "grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-[minmax(14rem,1.4fr)_repeat(3,minmax(0,1fr))_5rem] sm:items-center";
+  "grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-[minmax(14rem,1.4fr)_repeat(3,minmax(0,1fr))_6.5rem] sm:items-center";
 
 const ENV_TARGETS: readonly EnvTarget[] = ["DEV", "UAT", "PROD"];
 
@@ -54,10 +57,13 @@ function CellSlot({ label, children }: { label: ReactNode; children: ReactNode }
 interface ApplicationRowProps {
   application: Application;
   onOpen: (applicationId: string) => void;
+  /** A full sync is running: a refresh would be refused. */
+  syncInProgress?: boolean;
 }
 
-export function ApplicationRow({ application: app, onOpen }: ApplicationRowProps) {
+export function ApplicationRow({ application: app, onOpen, syncInProgress = false }: ApplicationRowProps) {
   const hasTestObject = app.test_object !== null;
+  const refresh = useRefreshApplication();
 
   return (
     <div
@@ -115,6 +121,16 @@ export function ApplicationRow({ application: app, onOpen }: ApplicationRowProps
           <LinkIcon href={opexDashboardUrl(app.repository)} label={`Dashboard OpEx di ${app.name}`}>
             <ChartLine className="size-4 text-accent" aria-hidden="true" />
           </LinkIcon>
+          <Gate action="refresh:status_page">
+            <RefreshButton
+              label="Aggiorna versioni"
+              onRefresh={() => refresh.mutate(app.id)}
+              pending={refresh.isPending}
+              disabledReason={syncInProgress ? REFRESH_BUSY_MESSAGE : null}
+              error={refresh.isError ? refreshErrorMessage(refresh.error) : null}
+              onDismissError={refresh.reset}
+            />
+          </Gate>
         </span>
       </CellSlot>
     </div>

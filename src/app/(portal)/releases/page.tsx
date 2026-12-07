@@ -155,7 +155,7 @@ function ReleasesView() {
         {visible.length > 0 ? (
           <div className="flex flex-col gap-4">
             {visible.map((product) => (
-              <ProductGroup key={product.id} product={product} onOpen={setSelectedId} />
+              <ProductGroup key={product.id} product={product} onOpen={setSelectedId} syncInProgress={syncRunning} />
             ))}
           </div>
         ) : (

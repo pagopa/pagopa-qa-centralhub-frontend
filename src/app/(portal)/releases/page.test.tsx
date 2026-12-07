@@ -16,6 +16,8 @@ const hooks = vi.hoisted(() => ({
   status: vi.fn(),
   syncStatus: vi.fn(),
   trigger: vi.fn(),
+  refreshApplication: vi.fn(),
+  refreshProduct: vi.fn(),
   detail: vi.fn(() => ({ data: undefined, isLoading: true, isError: false })),
 }));
 
@@ -43,6 +45,8 @@ vi.mock("@/hooks/useReleaseStatus", () => ({
   useApplicationDetail: hooks.detail,
   useReleaseSyncStatus: hooks.syncStatus,
   useTriggerReleaseSync: hooks.trigger,
+  useRefreshApplication: hooks.refreshApplication,
+  useRefreshProduct: hooks.refreshProduct,
 }));
 
 vi.mock("next/navigation", () => ({
@@ -165,6 +169,60 @@ describe("Releases page", () => {
     hooks.status.mockReturnValue(queryResult(data));
     hooks.syncStatus.mockReturnValue(queryResult(syncOk));
     hooks.trigger.mockReturnValue(mutationResult());
+    hooks.refreshApplication.mockReturnValue(mutationResult());
+    hooks.refreshProduct.mockReturnValue(mutationResult());
+  });
+
+  describe("targeted refresh", () => {
+    it("is hidden without refresh:status_page", () => {
+      render(<ReleasesPage />);
+      expect(screen.queryByRole("button", { name: "Aggiorna versioni" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Aggiorna versioni del prodotto" })).not.toBeInTheDocument();
+    });
+
+    it("refreshes one application without opening its detail", async () => {
+      permissions.allowed.add("refresh:status_page");
+      const user = userEvent.setup();
+      render(<ReleasesPage />);
+
+      const [first] = screen.getAllByRole("button", { name: "Aggiorna versioni" });
+      await user.click(first);
+
+      expect(mutate).toHaveBeenCalledWith("id-AFM-Calculator");
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+
+    it("refreshes one product from its header", async () => {
+      permissions.allowed.add("refresh:status_page");
+      const user = userEvent.setup();
+      render(<ReleasesPage />);
+
+      const [first] = screen.getAllByRole("button", { name: "Aggiorna versioni del prodotto" });
+      await user.click(first);
+
+      expect(mutate).toHaveBeenCalledWith("p-alpha");
+    });
+
+    it("explains a refresh refused during a full sync", () => {
+      permissions.allowed.add("refresh:status_page");
+      hooks.refreshApplication.mockReturnValue(
+        mutationResult({ isError: true, error: new ApiError(409, { detail: "busy" }) }),
+      );
+      render(<ReleasesPage />);
+      expect(screen.getAllByText("Sincronizzazione in corso, riprova tra poco")[0]).toBeInTheDocument();
+    });
+
+    it("is disabled while the full sync runs", () => {
+      permissions.allowed.add("refresh:status_page");
+      hooks.syncStatus.mockReturnValue(queryResult({ ...syncOk, status: "RUNNING", in_progress: true }));
+      render(<ReleasesPage />);
+      for (const button of [
+        ...screen.getAllByRole("button", { name: "Aggiorna versioni" }),
+        ...screen.getAllByRole("button", { name: "Aggiorna versioni del prodotto" }),
+      ]) {
+        expect(button).toBeDisabled();
+      }
+    });
   });
 
   it("is wrapped in the status page route guard", () => {
