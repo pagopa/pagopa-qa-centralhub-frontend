@@ -156,7 +156,7 @@ export function Sidebar() {
           >
             {items.map((item) => (
               <NavItemLink
-                key={item.featureKey ?? item.href}
+                key={`${item.featureKey ?? ""}:${item.href}`}
                 item={item}
                 href={item.featureKey === "nrt_metrics" ? withTheme(dashboardUrl, activeTheme) : item.href}
                 tone={section.tone}

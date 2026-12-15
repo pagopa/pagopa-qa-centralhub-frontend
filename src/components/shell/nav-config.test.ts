@@ -35,7 +35,7 @@ describe("NAV_SECTIONS", () => {
     ]);
     expect(labels("release")).toEqual(["Status Page", "KPI Jira"]);
     expect(labels("data")).toEqual([
-      "PSP Commissioni", "Posizioni Debitorie GPD", "Catalogo Controlli", "Controlli per Dominio",
+      "pagoPA in numeri", "PSP Commissioni", "Posizioni Debitorie GPD", "Catalogo Controlli", "Controlli per Dominio",
     ]);
   });
 
