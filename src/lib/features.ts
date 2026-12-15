@@ -4,6 +4,7 @@ const FEATURE_ROUTES = [
   { route: "/settings/bdd", key: "settings_gherkin" },
   { route: "/sanp-health", key: "sanp_health" },
   { route: "/jira", key: "jira" },
+  { route: "/pagopa-in-numeri", key: "pagopa_numbers" },
   { route: "/data-hub/psp-fees", key: "psp_fees" },
   { route: "/data-hub/gpd-positions", key: "gpd_positions" },
   { route: "/data-quality/catalog", key: "dq_catalog" },

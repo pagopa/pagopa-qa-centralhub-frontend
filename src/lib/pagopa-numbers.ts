@@ -1,0 +1,175 @@
+import {
+  PBTN_PERIODS,
+  PBTN_SECTION_WIDGETS,
+  PBTN_WIDGETS,
+  type PbtnFormat,
+  type PbtnKpiWidget,
+  type PbtnMonthlyWidget,
+  type PbtnPeriod,
+  type PbtnQueryRef,
+  type PbtnShareWidget,
+} from "@/config/pagopa-numbers";
+import type { PbtnSnapshot } from "@/types/pagopa-numbers";
+
+/** Data helpers of "pagoPA in numeri". Which query feeds which widget is in @/config/pagopa-numbers. */
+
+export function periodId(base: string, period: PbtnPeriod): string {
+  const suffix = PBTN_PERIODS.find((p) => p.value === period)?.suffix ?? "mese_corrente";
+  return `${base}_${suffix}`;
+}
+
+/** Concrete query-data-id of a widget for the selected period. */
+export function resolveId(ref: PbtnQueryRef, period: PbtnPeriod): string {
+  return ref.periodic ? periodId(ref.query, period) : ref.query;
+}
+
+/** Every concrete query-data-id a section reads for a period. */
+export function requiredIds(section: string, period: PbtnPeriod): string[] {
+  const ids = (PBTN_SECTION_WIDGETS[section] ?? []).flatMap((key) => {
+    const widget = PBTN_WIDGETS[key];
+    return "series" in widget ? widget.series.map((s) => s.query) : [resolveId(widget, period)];
+  });
+  return [...new Set(ids)];
+}
+
+/** Ids a section needs that the snapshot does not hold, or holds without data. */
+export function missingIds(snapshot: PbtnSnapshot | undefined, section: string, period: PbtnPeriod): string[] {
+  return requiredIds(section, period).filter((id) => !snapshot?.datasets[id]?.has_data);
+}
+
+export function toNumber(value: unknown): number | null {
+  if (typeof value === "number") return Number.isFinite(value) ? value : null;
+  if (typeof value === "string" && value.trim() !== "") {
+    const n = Number(value);
+    return Number.isFinite(n) ? n : null;
+  }
+  return null;
+}
+
+export function rowsOf(snapshot: PbtnSnapshot | undefined, id: string): Record<string, unknown>[] {
+  return snapshot?.datasets[id]?.rows ?? [];
+}
+
+/** First row, given column, as a number (single-value queries). */
+export function scalar(snapshot: PbtnSnapshot | undefined, id: string, column: string): number | null {
+  return toNumber(rowsOf(snapshot, id)[0]?.[column]);
+}
+
+export function successRate(positive: number | null, negative: number | null): number | null {
+  if (positive === null || negative === null || positive + negative === 0) return null;
+  return (positive / (positive + negative)) * 100;
+}
+
+/** "2026-10-01T00:00:00.000Z" or "2026-10-01" → "2026-10". */
+export function monthKey(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const match = /^(\d{4})-(\d{2})/.exec(value);
+  return match ? `${match[1]}-${match[2]}` : null;
+}
+
+const MONTHS_IT = ["Gen", "Feb", "Mar", "Apr", "Mag", "Giu", "Lug", "Ago", "Set", "Ott", "Nov", "Dic"];
+
+export function monthLabel(key: string): string {
+  const [year, month] = key.split("-");
+  return `${MONTHS_IT[Number(month) - 1] ?? month} ${year.slice(2)}`;
+}
+
+export interface MonthPoint {
+  key: string;
+  label: string;
+  positive: number;
+  negative: number;
+}
+
+/** Monthly series of a widget, joined on its month column. */
+export function monthlySeries(
+  snapshot: PbtnSnapshot | undefined,
+  widget: PbtnMonthlyWidget = PBTN_WIDGETS.mensile,
+): MonthPoint[] {
+  const byMonth = new Map<string, MonthPoint>();
+  for (const series of widget.series) {
+    for (const row of rowsOf(snapshot, series.query)) {
+      const key = monthKey(row[widget.monthColumn]);
+      const value = toNumber(row[series.column]);
+      if (!key || value === null) continue;
+      const point = byMonth.get(key) ?? { key, label: monthLabel(key), positive: 0, negative: 0 };
+      point[series.key] = value;
+      byMonth.set(key, point);
+    }
+  }
+  return [...byMonth.values()].sort((a, b) => a.key.localeCompare(b.key));
+}
+
+export interface ShareRow {
+  label: string;
+  group?: string;
+  count: number;
+  share: number | null;
+  amount?: number | null;
+}
+
+/** Rows of a share widget, sorted by count. */
+export function shareRows(
+  snapshot: PbtnSnapshot | undefined,
+  widget: PbtnShareWidget,
+  period: PbtnPeriod,
+): ShareRow[] {
+  const columns = widget.columns;
+  return rowsOf(snapshot, resolveId(widget, period))
+    .map((row) => ({
+      label: String(row[columns.label] ?? "—"),
+      group: columns.group ? String(row[columns.group] ?? "") : undefined,
+      count: toNumber(row[columns.count]) ?? 0,
+      share: columns.share ? toNumber(row[columns.share]) : null,
+      amount: columns.amount ? toNumber(row[columns.amount]) : undefined,
+    }))
+    .sort((a, b) => b.count - a.count);
+}
+
+/** Value of a KPI widget for the period. */
+export function kpiValue(snapshot: PbtnSnapshot | undefined, widget: PbtnKpiWidget, period: PbtnPeriod): number | null {
+  return scalar(snapshot, resolveId(widget, period), widget.column);
+}
+
+const nf = (digits: number) =>
+  new Intl.NumberFormat("it-IT", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+
+export function fmtNumber(value: number | null, digits = 0): string {
+  return value === null ? "—" : nf(digits).format(value);
+}
+
+/** Euro with mld / mln / mila. */
+export function fmtEuro(value: number | null): string {
+  if (value === null) return "—";
+  const abs = Math.abs(value);
+  if (abs >= 1e9) return `${fmtNumber(value / 1e9, abs >= 1e11 ? 0 : 1)} mld €`;
+  if (abs >= 1e6) return `${fmtNumber(value / 1e6, abs >= 1e8 ? 0 : 1)} mln €`;
+  if (abs >= 1e4) return `${fmtNumber(value / 1e3, 0)} mila €`;
+  return `${fmtNumber(value, 2)} €`;
+}
+
+/** Counts with mln / mila. */
+export function fmtCount(value: number | null): string {
+  if (value === null) return "—";
+  const abs = Math.abs(value);
+  if (abs >= 1e6) return `${fmtNumber(value / 1e6, abs >= 1e8 ? 0 : 1)} mln`;
+  if (abs >= 1e4) return `${fmtNumber(value / 1e3, 0)} mila`;
+  return fmtNumber(value, 0);
+}
+
+export function fmtPct(value: number | null, digits = 1): string {
+  return value === null ? "—" : `${fmtNumber(value, digits)}%`;
+}
+
+export function formatValue(value: number | null, format: PbtnFormat): string {
+  switch (format) {
+    case "euro":
+      return fmtEuro(value);
+    case "euro2":
+      return value === null ? "—" : `${fmtNumber(value, 2)} €`;
+    case "pct":
+      return fmtPct(value);
+    default:
+      return fmtCount(value);
+  }
+}

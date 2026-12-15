@@ -4,6 +4,7 @@ import {
   BookCheck,
   BookOpen,
   Bot,
+  ChartColumnBig,
   ClipboardCheck,
   CreditCard,
   Database,
@@ -99,6 +100,7 @@ export const NAV_SECTIONS: NavSectionConfig[] = [
     label: "Dati e qualità",
     tone: "teal",
     items: [
+      { href: "/pagopa-in-numeri", label: "pagoPA in numeri", icon: ChartColumnBig, action: "view:pagopa_numbers", featureKey: "pagopa_numbers" },
       { href: "/data-hub/psp-fees", label: "PSP Commissioni", icon: CreditCard, action: "view:data_hub", featureKey: "psp_fees" },
       { href: "/data-hub/gpd-positions", label: "Posizioni Debitorie GPD", icon: Wallet, action: "view:data_hub", featureKey: "gpd_positions" },
       { href: "/data-quality/catalog", label: "Catalogo Controlli", icon: BookCheck, action: "view:data_quality", featureKey: "dq_catalog" },
