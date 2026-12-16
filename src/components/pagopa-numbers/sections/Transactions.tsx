@@ -15,6 +15,7 @@ import {
   toNumber,
 } from "@/lib/pagopa-numbers";
 import type { PbtnSnapshot } from "@/types/pagopa-numbers";
+import { usePositionData } from "./Posizioni";
 import {
   Card,
   HBars,
@@ -80,7 +81,7 @@ function shareParts(rows: { label: string; count: number; share: number | null }
 }
 
 /** Touchpoint rows grouped in at most 4 slices, like the mockup (the rest goes in "Altro"). */
-function topParts(rows: { label: string; count: number; share: number | null }[], max = 4) {
+export function topParts(rows: { label: string; count: number; share: number | null }[], max = 4) {
   if (rows.length <= max) return shareParts(rows);
   const head = rows.slice(0, max - 1);
   const rest = rows.slice(max - 1);
@@ -97,14 +98,34 @@ function successTone(v: number | null): "good" | "warn" | "bad" | "neutral" {
   return v >= PBTN_PSP_SUCCESS.good ? "good" : v >= PBTN_PSP_SUCCESS.warn ? "warn" : "bad";
 }
 
-function Signals({ t, go }: { t: ReturnType<typeof useTransactionData>; go: SectionProps["go"] }) {
-  const signals: { tone: string; title: string; text: string }[] = [];
+function Signals({
+  t,
+  pos,
+  go,
+}: {
+  t: ReturnType<typeof useTransactionData>;
+  pos: ReturnType<typeof usePositionData>;
+  go: SectionProps["go"];
+}) {
+  const signals: { tone: string; title: string; text: string; to: PbtnSectionKey }[] = [];
   if (t.success !== null) {
     const tone = successTone(t.success);
     signals.push({
       tone: tone === "good" ? "var(--pn-good)" : tone === "warn" ? "var(--pn-warn)" : "var(--pn-bad)",
       title: `Tasso di successo al ${fmtPct(t.success)}`,
       text: `${fmtCount(t.negative)} transazioni negative nel periodo.`,
+      to: "transazioni",
+    });
+  }
+  if (pos.scadenza30 !== null) {
+    signals.push({
+      tone: "var(--pn-warn)",
+      title: `${fmtCount(pos.scadenza30)} posizioni in scadenza entro 30 giorni`,
+      text:
+        pos.paidShare !== null
+          ? `Tra quelle con scadenza nel periodo, pagate al ${fmtPct(pos.paidShare)}.`
+          : "Posizioni debitorie aperte con scadenza vicina.",
+      to: "posizioni",
     });
   }
   const tp = t.touchpoint[0];
@@ -113,6 +134,7 @@ function Signals({ t, go }: { t: ReturnType<typeof useTransactionData>; go: Sect
       tone: "var(--accent)",
       title: `${tp.label} al ${fmtPct(tp.share)} delle transazioni`,
       text: "Primo touchpoint per volume nel periodo.",
+      to: "transazioni",
     });
   }
   const err = t.errori[0];
@@ -121,6 +143,7 @@ function Signals({ t, go }: { t: ReturnType<typeof useTransactionData>; go: Sect
       tone: "var(--pn-warn)",
       title: "Prima causa di fallimento",
       text: `${err.label} · ${fmtPct(err.share)} delle negative.`,
+      to: "transazioni",
     });
   }
   const worstPsp = t.psp
@@ -133,13 +156,14 @@ function Signals({ t, go }: { t: ReturnType<typeof useTransactionData>; go: Sect
       tone: tone === "good" ? "var(--pn-good)" : tone === "warn" ? "var(--pn-warn)" : "var(--pn-bad)",
       title: `${worstPsp.name}: successo al ${fmtPct(worstPsp.v)}`,
       text: "Il più basso tra i primi 10 PSP per volume.",
+      to: "transazioni",
     });
   }
   if (signals.length === 0) return <Pending text="I segnali compaiono quando arrivano i dati" height={180} />;
   return (
     <div className={pn.signals}>
-      {signals.map((sg) => (
-        <button key={sg.title} type="button" className={pn.signal} onClick={() => go("transazioni")}>
+      {signals.slice(0, 4).map((sg) => (
+        <button key={sg.title} type="button" className={pn.signal} onClick={() => go(sg.to)}>
           <span className={pn.bar} style={{ background: sg.tone }} />
           <div>
             <b>{sg.title}</b>
@@ -153,6 +177,7 @@ function Signals({ t, go }: { t: ReturnType<typeof useTransactionData>; go: Sect
 
 export function Panoramica({ data, period, periodLabel, go }: SectionProps) {
   const t = useTransactionData(data, period);
+  const pos = usePositionData(data, period);
   const tpParts = topParts(t.touchpoint);
   const metParts = topParts(t.metodo);
   return (
@@ -179,7 +204,14 @@ export function Panoramica({ data, period, periodLabel, go }: SectionProps) {
           spark={<Sparkline values={t.monthSuccess} color="var(--s3)" />}
           onClick={() => go("transazioni")}
         />
-        <KpiCard id="pn-kpi-posizioni-aperte" label="Posizioni aperte" value="—" pending foot={<span>in arrivo</span>} onClick={() => go("posizioni")} />
+        <KpiCard
+          id={W.posAperte.sectionId}
+          label="Posizioni aperte"
+          value={fmtCount(pos.aperte)}
+          pending={pos.aperte === null}
+          foot={<span>{pos.aperte === null ? "in arrivo" : pos.paidShare !== null ? `${fmtPct(pos.paidShare)} pagate tra quelle in scadenza` : ""}</span>}
+          onClick={() => go("posizioni")}
+        />
         <KpiCard id="pn-kpi-anomalie-fatturazione" label="Anomalie fatturazione" value="—" pending foot={<span>in arrivo</span>} onClick={() => go("fatturazione")} />
         <KpiCard id="pn-kpi-psp-conformi" label="PSP conformi QI" value="—" pending foot={<span>in arrivo</span>} onClick={() => go("qualita-psp")} />
       </div>
@@ -195,7 +227,7 @@ export function Panoramica({ data, period, periodLabel, go }: SectionProps) {
           <Pending height={240} queries={[PBTN_PENDING_DOMAINS.transatoMensile]} />
         </Card>
         <Card id="pn-da-guardare" title="Da guardare" sub="segnali calcolati sui dati del periodo">
-          <Signals t={t} go={go} />
+          <Signals t={t} pos={pos} go={go} />
         </Card>
       </div>
 

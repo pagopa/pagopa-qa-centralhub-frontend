@@ -8,6 +8,8 @@
  *   ("pagoPA in numeri – Mockup Direttore.html"); it is also set as the DOM id of the card.
  * - `query` with `periodic: true` is a base id: the selected period appends
  *   `_mese_corrente`, `_3mesi` or `_anno_corrente`. With `periodic: false` it is used as is.
+ *   When the job does not follow that naming, `query` (and a KPI's `column`) can name the id for
+ *   each period explicitly: `{ mese: "...", trim: "...", anno: "..." }`.
  */
 
 export type PbtnPeriod = "mese" | "trim" | "anno";
@@ -21,8 +23,10 @@ export const PBTN_PERIODS: { value: PbtnPeriod; label: string; suffix: string; c
 
 export type PbtnFormat = "euro" | "euro2" | "count" | "pct";
 
+export type PbtnPerPeriod = Record<PbtnPeriod, string>;
+
 export interface PbtnQueryRef {
-  query: string;
+  query: string | PbtnPerPeriod;
   periodic: boolean;
 }
 
@@ -30,8 +34,28 @@ export interface PbtnQueryRef {
 export interface PbtnKpiWidget extends PbtnQueryRef {
   sectionId: string;
   label: string;
-  column: string;
+  column: string | PbtnPerPeriod;
   format: PbtnFormat;
+}
+
+/** Ranked bars: one label and one value per row. */
+export interface PbtnRankWidget extends PbtnQueryRef {
+  sectionId: string;
+  title: string;
+  sub?: string;
+  source?: string;
+  columns: { label: string; value: string };
+  format: PbtnFormat;
+}
+
+/** Monthly lines with any number of series, joined on a month column. */
+export interface PbtnSeriesWidget {
+  sectionId: string;
+  title: string;
+  sub?: string;
+  source?: string;
+  monthColumn: string;
+  series: { key: string; label: string; query: string; column: string }[];
 }
 
 /** Rows read as label / count / share (and optionally amount and a group label). */
@@ -148,6 +172,99 @@ export const PBTN_WIDGETS = {
     periodic: true,
     columns: { key: "psp_id", name: "psp", count: "transazioni", amount: "importo", success: "successo" },
   },
+
+  // --- Posizioni debitorie (domain gpd) ---
+  posAperte: {
+    sectionId: "pn-kpi-posizioni-aperte",
+    label: "Posizioni aperte",
+    query: "totale_posizioni_debitorie_aperte",
+    periodic: false,
+    column: "posizioni_aperte",
+    format: "count",
+  },
+  posImporto: {
+    sectionId: "pn-kpi-importo-da-incassare",
+    label: "Importo da incassare",
+    query: "importo_posizioni_debitorie_aperte",
+    periodic: false,
+    column: "importo_da_incassare",
+    format: "euro",
+  },
+  posPagate: {
+    sectionId: "pn-kpi-posizioni-pagate",
+    label: "Pagate nel periodo",
+    query: {
+      mese: "posizioni_debitorie_pagate_mese_corrente",
+      trim: "posizioni_debitorie_pagate_mese_3mesi",
+      anno: "posizioni_debitorie_pagate_anno_corrente",
+    },
+    periodic: false,
+    column: { mese: "posizioni_pagate_mese", trim: "posizioni_pagate_3mesi", anno: "posizioni_pagate_anno" },
+    format: "count",
+  },
+  posNuove: {
+    sectionId: "pn-kpi-posizioni-nuove",
+    label: "Nuove create",
+    query: {
+      mese: "posizioni_debitorie_create_mese_corrente",
+      trim: "posizioni_debitorie_create_mese_3mesi",
+      anno: "posizioni_debitorie_create_anno_corrente",
+    },
+    periodic: false,
+    column: { mese: "posizioni_nuove_mese", trim: "posizioni_nuove_3mesi", anno: "posizioni_nuove_anno" },
+    format: "count",
+  },
+  posScadenza30: {
+    sectionId: "pn-kpi-scadenza-30-giorni",
+    label: "In scadenza entro 30 giorni",
+    query: "posizioni_debitorie_scadenza_entro_30_giorni",
+    periodic: false,
+    column: "posizioni_in_scadenza_30gg",
+    format: "count",
+  },
+  posStato: {
+    sectionId: "pn-pagate-non-pagate",
+    title: "Macro-stato",
+    query: "posizioni_debitorie_pagate_e_non_pagate_con_scadenza",
+    periodic: true,
+    columns: { label: "macro_stato", count: "posizioni", share: "percentuale" },
+  },
+  posSistema: {
+    sectionId: "pn-sistema-gestione",
+    title: "Sistema di gestione",
+    query: "posizioni_debitorie_service_type_con_scadenza",
+    periodic: true,
+    columns: { label: "sistema", count: "posizioni", share: "percentuale" },
+  },
+  posCalendario: {
+    // Columns to be confirmed: the job still writes this query empty.
+    sectionId: "pn-calendario-scadenze",
+    title: "Calendario delle scadenze",
+    query: "calendario_posizioni_debitorie_scadenza_8_settimane",
+    periodic: false,
+    columns: { label: "settimana", value: "posizioni" },
+    format: "count",
+  },
+  posFlussi: {
+    sectionId: "pn-stock-flussi",
+    title: "Stock e flussi",
+    sub: "milioni di posizioni",
+    source: "F_POSIZIONE_DEBITORIA",
+    monthColumn: "mese",
+    series: [
+      { key: "nuove", label: "Nuove nel mese", query: "andamento_mensile_posizioni_debitorie_create_mese_corrente", column: "posizioni_nuove" },
+      { key: "pagate", label: "Pagate nel mese", query: "andamento_mensile_posizioni_debitorie_pagate_mese_corrente", column: "posizioni_pagate" },
+    ],
+  },
+  posTopEnti: {
+    sectionId: "pn-top-enti-posizioni",
+    title: "Top 10 enti per posizioni aperte",
+    source: "F_POSIZIONE_DEBITORIA × DIM_ENTE",
+    query: "top_10_enti_per_posizioni_debitorie_aperte",
+    periodic: false,
+    columns: { label: "ente", value: "posizioni_aperte" },
+    format: "count",
+  },
 } as const satisfies {
   kpiTransato: PbtnKpiWidget;
   kpiPositive: PbtnKpiWidget;
@@ -158,11 +275,21 @@ export const PBTN_WIDGETS = {
   metodo: PbtnShareWidget;
   errori: PbtnShareWidget;
   topPsp: PbtnPspWidget;
+  posAperte: PbtnKpiWidget;
+  posImporto: PbtnKpiWidget;
+  posPagate: PbtnKpiWidget;
+  posNuove: PbtnKpiWidget;
+  posScadenza30: PbtnKpiWidget;
+  posStato: PbtnShareWidget;
+  posSistema: PbtnShareWidget;
+  posCalendario: PbtnRankWidget;
+  posFlussi: PbtnSeriesWidget;
+  posTopEnti: PbtnRankWidget;
 };
 
 /** Which widgets each section of the page shows (also drives the "query senza dati" list). */
 export const PBTN_SECTION_WIDGETS: Record<string, (keyof typeof PBTN_WIDGETS)[]> = {
-  panoramica: ["kpiTransato", "kpiPositive", "kpiNegative", "kpiTicket", "mensile", "touchpoint", "metodo"],
+  panoramica: ["kpiTransato", "kpiPositive", "kpiNegative", "kpiTicket", "mensile", "touchpoint", "metodo", "posAperte", "posStato"],
   transazioni: [
     "kpiTransato",
     "kpiPositive",
@@ -174,6 +301,18 @@ export const PBTN_SECTION_WIDGETS: Record<string, (keyof typeof PBTN_WIDGETS)[]>
     "errori",
     "topPsp",
   ],
+  posizioni: [
+    "posAperte",
+    "posImporto",
+    "posPagate",
+    "posNuove",
+    "posScadenza30",
+    "posStato",
+    "posSistema",
+    "posCalendario",
+    "posFlussi",
+    "posTopEnti",
+  ],
 };
 
 /** Success threshold of the PSP table: green from `good`, amber from `warn`, red below. */
@@ -184,7 +323,6 @@ export const PBTN_PSP_SUCCESS = { good: 95, warn: 94 };
  * They keep their place in the layout and show a placeholder until a widget above is wired.
  */
 export const PBTN_PENDING_DOMAINS = {
-  posizioni: "gpd",
   topEnti: "gpd_top_10_enti, pan_top_10_enti",
   fatturazione: "fatturazione",
   qualitaPsp: "psp_kpi",

@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { Fatturazione, Posizioni, QualitaPsp, Rendicontazione } from "@/components/pagopa-numbers/sections/Other";
+import { Fatturazione, QualitaPsp, Rendicontazione } from "@/components/pagopa-numbers/sections/Other";
+import { Posizioni } from "@/components/pagopa-numbers/sections/Posizioni";
 import { Panoramica, type PbtnSectionKey, Transazioni } from "@/components/pagopa-numbers/sections/Transactions";
 import { cx, pn } from "@/components/pagopa-numbers/ui";
 import { PBTN_PERIODS, type PbtnPeriod } from "@/config/pagopa-numbers";
@@ -43,7 +44,9 @@ export default function PagopaNumbersPage() {
   const refresh = useRefreshPagopaNumbers();
 
   const notConfigured = error instanceof ApiError && error.status === 503;
-  const problems = data?.domains.filter((d) => !d.ok) ?? [];
+  // A domain whose file is not in the container yet is expected while the job is rolled out.
+  const problems = data?.domains.filter((d) => !d.ok && !d.missing) ?? [];
+  const awaited = data?.domains.filter((d) => !d.ok && d.missing).map((d) => d.domain) ?? [];
   const updatedAt = data?.domains
     .map((d) => d.data_updated_at)
     .filter((v): v is string => Boolean(v))
@@ -120,6 +123,16 @@ export default function PagopaNumbersPage() {
           </div>
         </div>
       )}
+      {awaited.length > 0 && (
+        <div className={pn.banner}>
+          <div>
+            <b>Alcuni dati sono in arrivo</b>
+            <span>
+              Il job giornaliero non ha ancora scritto i file di: {awaited.join(", ")}. Le card relative restano in attesa.
+            </span>
+          </div>
+        </div>
+      )}
       {problems.length > 0 && (
         <div className={cx(pn.banner, pn.warn)}>
           <div>
@@ -144,7 +157,7 @@ export default function PagopaNumbersPage() {
       ) : section === "transazioni" ? (
         <Transazioni {...props} />
       ) : section === "posizioni" ? (
-        <Posizioni />
+        <Posizioni {...props} />
       ) : section === "fatturazione" ? (
         <Fatturazione />
       ) : section === "qualita-psp" ? (

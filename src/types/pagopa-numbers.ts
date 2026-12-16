@@ -14,6 +14,8 @@ export interface PbtnDomainStatus {
   stale: boolean;
   data_updated_at: string | null;
   error: string | null;
+  /** The data file is not in the container yet: shown as "in arrivo", not as an error. */
+  missing?: boolean;
 }
 
 export interface PbtnSnapshot {
