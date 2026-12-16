@@ -2,11 +2,15 @@ import { describe, expect, it } from "vitest";
 import {
   fmtCount,
   fmtEuro,
+  kpiValue,
   missingIds,
   monthlySeries,
   periodId,
+  rankRows,
   requiredIds,
+  resolveId,
   scalar,
+  seriesByMonth,
   shareRows,
   successRate,
 } from "./pagopa-numbers";
@@ -85,7 +89,12 @@ describe("pagopa-numbers", () => {
 
   it("every widget query is a valid query-data-id", () => {
     for (const widget of Object.values(PBTN_WIDGETS)) {
-      const queries = "series" in widget ? widget.series.map((s) => s.query) : [widget.query];
+      const queries =
+        "series" in widget
+          ? widget.series.map((s) => s.query)
+          : typeof widget.query === "string"
+            ? [widget.query]
+            : Object.values(widget.query);
       for (const q of queries) expect(q).toMatch(/^[a-z0-9_]{1,128}$/);
     }
   });
@@ -96,5 +105,38 @@ describe("pagopa-numbers", () => {
     expect(fmtEuro(7_840_000_000)).toBe("7,8 mld €");
     expect(fmtCount(195_975_616)).toBe("196 mln");
     expect(fmtCount(null)).toBe("—");
+  });
+
+  it("reads queries and columns named per period", () => {
+    const snap = snapshot({
+      posizioni_debitorie_pagate_mese_3mesi: [{ posizioni_pagate_3mesi: 30_831_364 }],
+    });
+    expect(resolveId(PBTN_WIDGETS.posPagate, "trim")).toBe("posizioni_debitorie_pagate_mese_3mesi");
+    expect(kpiValue(snap, PBTN_WIDGETS.posPagate, "trim")).toBe(30_831_364);
+    expect(kpiValue(snap, PBTN_WIDGETS.posPagate, "mese")).toBeNull();
+  });
+
+  it("ranks rows and joins monthly series of any key", () => {
+    const snap = snapshot({
+      top_10_enti_per_posizioni_debitorie_aperte: [
+        { ente: "B", posizioni_aperte: 2 },
+        { ente: "A", posizioni_aperte: 5 },
+        { ente: "X", posizioni_aperte: "n/d" },
+      ],
+      andamento_mensile_posizioni_debitorie_create_mese_corrente: [
+        { mese: "2026-12-01", posizioni_nuove: 18 },
+        { mese: "2026-11-01", posizioni_nuove: 29 },
+      ],
+      andamento_mensile_posizioni_debitorie_pagate_mese_corrente: [{ mese: "2026-12-01", posizioni_pagate: 6 }],
+    });
+    expect(rankRows(snap, PBTN_WIDGETS.posTopEnti, "mese")).toEqual([
+      { label: "A", value: 5 },
+      { label: "B", value: 2 },
+    ]);
+    expect(seriesByMonth(snap, PBTN_WIDGETS.posFlussi)).toEqual({
+      keys: ["2026-11", "2026-12"],
+      labels: ["Nov 26", "Dic 26"],
+      values: { nuove: [29, 18], pagate: [0, 6] },
+    });
   });
 });

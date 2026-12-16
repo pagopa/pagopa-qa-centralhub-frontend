@@ -15,37 +15,6 @@ function PendingKpis({ labels, foot }: { labels: string[]; foot?: string }) {
   );
 }
 
-export function Posizioni() {
-  const q = [PBTN_PENDING_DOMAINS.posizioni];
-  return (
-    <>
-      <PageHeader eyebrow="Fatto F_POSIZIONE_DEBITORIA · fotografia giornaliera" title="Posizioni debitorie">
-        Quanto è stato chiesto ai cittadini e quanto è stato pagato. Lo stock è una fotografia giornaliera; i flussi (nuove, pagate) seguono il periodo scelto.
-      </PageHeader>
-      <PendingKpis labels={["Posizioni aperte", "Importo da incassare", "Pagate nel periodo", "In scadenza entro 30 giorni"]} />
-      <div className={cx(pn.grid, pn.g2e)}>
-        <Card id="pn-pagate-non-pagate" title="Pagate e non pagate" sub="posizioni con scadenza nel periodo" src="DIM_STATO_POSIZIONE, DIM_ORIGINE_POSIZIONE ← gpd:payment-position">
-          <Pending queries={q} />
-        </Card>
-        <Card id="pn-calendario-scadenze" title="Calendario delle scadenze" sub="prossime 8 settimane, milioni di posizioni" src="F_POSIZIONE_DEBITORIA, ruolo data scadenza">
-          <Pending queries={q} height={220} />
-        </Card>
-      </div>
-      <Card
-        id="pn-stock-flussi"
-        title="Stock e flussi"
-        sub="milioni di posizioni"
-        right={<Legend items={[{ label: "Nuove nel mese", color: "var(--s1)" }, { label: "Pagate nel mese", color: "var(--s3)" }]} />}
-      >
-        <Pending queries={q} height={220} />
-      </Card>
-      <Card id="pn-top-enti-posizioni" title="Top 10 enti per posizioni aperte" src="F_POSIZIONE_DEBITORIA × DIM_ENTE">
-        <Pending queries={[PBTN_PENDING_DOMAINS.topEnti]} height={240} />
-      </Card>
-    </>
-  );
-}
-
 export function Fatturazione() {
   const q = [PBTN_PENDING_DOMAINS.fatturazione];
   return (
