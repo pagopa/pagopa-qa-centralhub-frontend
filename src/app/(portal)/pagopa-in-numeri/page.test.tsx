@@ -38,6 +38,10 @@ const SNAPSHOT: PbtnSnapshot = {
     totale_transato_anno_corrente: dataset("totale_transato_anno_corrente", [{ importo_euro: 90_100_000_000 }]),
     transazioni_positive_mese_corrente: dataset("transazioni_positive_mese_corrente", [{ n_transazioni: 950 }]),
     transazioni_negative_mese_corrente: dataset("transazioni_negative_mese_corrente", [{ n_transazioni: 50 }]),
+    totale_posizioni_debitorie_aperte: dataset("totale_posizioni_debitorie_aperte", [{ posizioni_aperte: 199_475_690 }]),
+    top_10_enti_per_posizioni_debitorie_aperte: dataset("top_10_enti_per_posizioni_debitorie_aperte", [
+      { ente: "COMUNE DI ESEMPIO", posizioni_aperte: 5_897_219 },
+    ]),
     top_10_psp_per_volume_mese_corrente: dataset("top_10_psp_per_volume_mese_corrente", [
       { psp_id: "P1", psp: "Banca Uno", transazioni: 1000, successo: 96.1, importo: 5000 },
     ]),
@@ -48,6 +52,30 @@ describe("pagoPA in numeri page", () => {
   beforeEach(() => {
     hooks.numbers.mockReturnValue({ data: SNAPSHOT, isLoading: false, error: null });
     hooks.refresh.mockReturnValue({ mutate: vi.fn(), isPending: false, isError: false });
+  });
+
+  it("shows the gpd data in Posizioni debitorie", async () => {
+    render(<PagopaNumbersPage />);
+    await userEvent.click(within(screen.getByRole("navigation", { name: "Sezioni" })).getByRole("button", { name: /Posizioni debitorie/ }));
+    expect(screen.getByText("199 mln")).toBeInTheDocument();
+    expect(screen.getByText("COMUNE DI ESEMPIO")).toBeInTheDocument();
+  });
+
+  it("shows files not written yet as data in arrivo, not as an error", () => {
+    hooks.numbers.mockReturnValue({
+      data: {
+        ...SNAPSHOT,
+        domains: [
+          ...SNAPSHOT.domains,
+          { domain: "psp_kpi", ok: false, stale: false, data_updated_at: null, error: "psp_kpi_results.json: HTTP 404", missing: true },
+        ],
+      },
+      isLoading: false,
+      error: null,
+    });
+    render(<PagopaNumbersPage />);
+    expect(screen.getByText("Alcuni dati sono in arrivo")).toBeInTheDocument();
+    expect(screen.queryByText("Alcuni domini non sono aggiornati")).not.toBeInTheDocument();
   });
 
   it("is guarded by its own permission", () => {

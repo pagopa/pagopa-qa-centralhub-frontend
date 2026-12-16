@@ -6,7 +6,10 @@ import {
   type PbtnKpiWidget,
   type PbtnMonthlyWidget,
   type PbtnPeriod,
+  type PbtnPerPeriod,
   type PbtnQueryRef,
+  type PbtnRankWidget,
+  type PbtnSeriesWidget,
   type PbtnShareWidget,
 } from "@/config/pagopa-numbers";
 import type { PbtnSnapshot } from "@/types/pagopa-numbers";
@@ -20,7 +23,12 @@ export function periodId(base: string, period: PbtnPeriod): string {
 
 /** Concrete query-data-id of a widget for the selected period. */
 export function resolveId(ref: PbtnQueryRef, period: PbtnPeriod): string {
+  if (typeof ref.query !== "string") return ref.query[period];
   return ref.periodic ? periodId(ref.query, period) : ref.query;
+}
+
+function forPeriod(value: string | PbtnPerPeriod, period: PbtnPeriod): string {
+  return typeof value === "string" ? value : value[period];
 }
 
 /** Every concrete query-data-id a section reads for a period. */
@@ -128,7 +136,41 @@ export function shareRows(
 
 /** Value of a KPI widget for the period. */
 export function kpiValue(snapshot: PbtnSnapshot | undefined, widget: PbtnKpiWidget, period: PbtnPeriod): number | null {
-  return scalar(snapshot, resolveId(widget, period), widget.column);
+  return scalar(snapshot, resolveId(widget, period), forPeriod(widget.column, period));
+}
+
+/** Rows of a ranked widget, largest first. */
+export function rankRows(
+  snapshot: PbtnSnapshot | undefined,
+  widget: PbtnRankWidget,
+  period: PbtnPeriod,
+  sort = true,
+): { label: string; value: number }[] {
+  const rows = rowsOf(snapshot, resolveId(widget, period))
+    .map((row) => ({ label: String(row[widget.columns.label] ?? "—"), value: toNumber(row[widget.columns.value]) }))
+    .filter((row): row is { label: string; value: number } => row.value !== null);
+  return sort ? rows.sort((a, b) => b.value - a.value) : rows;
+}
+
+/** Monthly lines of a series widget: shared month labels, one value list per series key. */
+export function seriesByMonth(
+  snapshot: PbtnSnapshot | undefined,
+  widget: PbtnSeriesWidget,
+): { keys: string[]; labels: string[]; values: Record<string, number[]> } {
+  const byMonth = new Map<string, Record<string, number>>();
+  for (const series of widget.series) {
+    for (const row of rowsOf(snapshot, series.query)) {
+      const key = monthKey(row[widget.monthColumn]);
+      const value = toNumber(row[series.column]);
+      if (!key || value === null) continue;
+      byMonth.set(key, { ...byMonth.get(key), [series.key]: value });
+    }
+  }
+  const keys = [...byMonth.keys()].sort();
+  const values = Object.fromEntries(
+    widget.series.map((series) => [series.key, keys.map((k) => byMonth.get(k)?.[series.key] ?? 0)]),
+  );
+  return { keys, labels: keys.map(monthLabel), values };
 }
 
 const nf = (digits: number) =>
