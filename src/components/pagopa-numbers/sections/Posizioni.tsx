@@ -1,19 +1,41 @@
 "use client";
 
-import { PBTN_WIDGETS as W, type PbtnPeriod } from "@/config/pagopa-numbers";
+import { useState } from "react";
+import { PBTN_SOURCES, PBTN_WIDGETS as W, type PbtnPeriod } from "@/config/pagopa-numbers";
 import {
   fmtCount,
   fmtNumber,
   fmtPct,
   formatValue,
   kpiValue,
+  enteId,
+  findEnteRank,
   rankRows,
   resolveId,
+  rowsOf,
+  toNumber,
   seriesByMonth,
   shareRows,
 } from "@/lib/pagopa-numbers";
 import type { PbtnSnapshot } from "@/types/pagopa-numbers";
-import { Card, HBars, KpiCard, Legend, LineChart, PageHeader, Pending, Src, Stack100, StackChart, cx, pn } from "../ui";
+import {
+  Card,
+  Drawer,
+  HBars,
+  KpiCard,
+  Legend,
+  LineChart,
+  NEUTRAL,
+  PageHeader,
+  Pending,
+  Pill,
+  Src,
+  Stack100,
+  StackChart,
+  categoryColor,
+  cx,
+  pn,
+} from "../ui";
 import type { SectionProps } from "./Transactions";
 
 /** Colours of the macro-states, so "Pagata" is always green whatever its rank. */
@@ -22,8 +44,8 @@ const STATE_COLORS: Record<string, string> = {
   "Non pagata": "var(--s2)",
   Scaduta: "var(--pn-bad)",
   Annullata: "var(--s4)",
+  Altro: NEUTRAL,
 };
-const SYSTEM_COLORS = ["var(--s1)", "var(--s2)", "var(--s4)", "var(--s-prev)"];
 
 function parts(rows: { label: string; count: number; share: number | null }[], color: (label: string, i: number) => string) {
   const total = rows.reduce((a, r) => a + r.count, 0) || 1;
@@ -50,8 +72,9 @@ export function usePositionData(data: PbtnSnapshot | undefined, period: PbtnPeri
 
 export function Posizioni({ data, period, periodLabel }: SectionProps) {
   const p = usePositionData(data, period);
-  const statoParts = parts(p.stato, (label, i) => STATE_COLORS[label] ?? ["var(--s-prev)", "var(--s1)"][i % 2]);
-  const sistemaParts = parts(p.sistema, (_, i) => SYSTEM_COLORS[i % SYSTEM_COLORS.length]);
+  const statoParts = parts(p.stato, (label, i) => STATE_COLORS[label] ?? categoryColor(label, i));
+  const sistemaParts = parts(p.sistema, categoryColor);
+  const [ente, setEnte] = useState<number | null>(null);
   const calendario = rankRows(data, W.posCalendario, period, false);
   const flussi = seriesByMonth(data, W.posFlussi);
   const top = rankRows(data, W.posTopEnti, period).slice(0, 10);
@@ -158,13 +181,66 @@ export function Posizioni({ data, period, periodLabel }: SectionProps) {
         )}
       </Card>
 
-      <Card id={W.posTopEnti.sectionId} title={W.posTopEnti.title} src={W.posTopEnti.source}>
+      <Card id={W.posTopEnti.sectionId} title={W.posTopEnti.title} sub="clic per il dettaglio dell’ente" src={W.posTopEnti.source}>
         {top.length === 0 ? (
           <Pending queries={[W.posTopEnti.query]} height={240} />
         ) : (
-          <HBars items={top.map((r) => ({ label: r.label, value: r.value }))} fmtV={mln} color="var(--s2)" />
+          <HBars items={top.map((r) => ({ label: r.label, value: r.value }))} fmtV={mln} color="var(--s2)" onSelect={(i) => setEnte(i)} />
         )}
       </Card>
+
+      {ente !== null && top[ente] && <EntePosizioniDrawer data={data} name={top[ente].label} onClose={() => setEnte(null)} />}
     </>
+  );
+}
+
+/** Drawer of one entity of "Top 10 enti per posizioni aperte", matched by name in ente_posN_*. */
+function EntePosizioniDrawer({ data, name, onClose }: { data: PbtnSnapshot | undefined; name: string; onClose: () => void }) {
+  const src = PBTN_SOURCES.entePosizioni;
+  const rank = findEnteRank(data, [{ query: src.sistema.query }, { query: src.pagate.query }], name);
+  const pagata = rank === null ? undefined : rowsOf(data, enteId(src.pagate.query, rank))[0];
+  const share = toNumber(pagata?.[src.pagate.share]);
+  const sistema =
+    rank === null
+      ? []
+      : rowsOf(data, enteId(src.sistema.query, rank)).map((row) => ({
+          label: String(row[src.sistema.label] ?? "—"),
+          count: toNumber(row[src.sistema.count]) ?? 0,
+          share: toNumber(row[src.sistema.share]),
+        }));
+  const sistemaParts = parts(sistema, categoryColor);
+  const tone = share === null ? "neutral" : share >= 70 ? "good" : share >= 55 ? "warn" : "bad";
+  return (
+    <Drawer eyebrow="Top 10 enti per posizioni aperte" title={name} sub="Posizioni debitorie dell’ente." onClose={onClose}>
+      <div className={pn.mini}>
+        <div className={cx(pn.card, pn.kpi)}>
+          <span className={pn.label}>Pagate entro scadenza</span>
+          <span className={pn.val}>{fmtPct(share)}</span>
+          <span className={pn.foot}>
+            {pagata ? (
+              <>
+                <Pill tone={tone}>{fmtCount(toNumber(pagata[src.pagate.paid]))}</Pill> su{" "}
+                {fmtCount(toNumber(pagata[src.pagate.total]))} con scadenza
+              </>
+            ) : (
+              "dato non disponibile per questo ente"
+            )}
+          </span>
+        </div>
+      </div>
+      <section>
+        <div className={pn.cardH}>
+          <h2>Posizioni aperte per sistema di gestione</h2>
+        </div>
+        {sistemaParts.length === 0 ? (
+          <Pending queries={rank === null ? undefined : [enteId(src.sistema.query, rank)]} height={90} />
+        ) : (
+          <div className={pn.mixrows}>
+            <Stack100 parts={sistemaParts} />
+            <Legend items={sistemaParts.map((x) => ({ label: x.label, color: x.color }))} />
+          </div>
+        )}
+      </section>
+    </Drawer>
   );
 }

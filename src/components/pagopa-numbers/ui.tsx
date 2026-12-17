@@ -1,12 +1,21 @@
 "use client";
 
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { PBTN_NEUTRAL_LABELS, PBTN_REST_LABELS } from "@/config/pagopa-numbers";
 import { fmtNumber } from "@/lib/pagopa-numbers";
 import s from "./pbtn.module.css";
 
 /** Building blocks of "pagoPA in numeri", ported from the reference mockup. */
 
 export const SERIES = ["var(--s1)", "var(--s2)", "var(--s3)", "var(--s4)", "var(--s-prev)"];
+export const NEUTRAL = "var(--s5)";
+
+/** Series colour of the i-th category; unclassified ones ("Non valorizzato", "Altro") are grey. */
+export function categoryColor(label: string, i: number): string {
+  if (PBTN_NEUTRAL_LABELS.test(label.trim())) return NEUTRAL;
+  if (PBTN_REST_LABELS.test(label.trim())) return "var(--s-prev)";
+  return SERIES[i % 4];
+}
 
 export function cx(...names: (string | false | null | undefined)[]): string {
   return names.filter(Boolean).join(" ");
@@ -316,16 +325,27 @@ export function HBars({
   items,
   fmtV,
   color = "var(--s1)",
+  onSelect,
 }: {
   items: { label: string; value: number; sub?: string; hint?: string }[];
   fmtV: (v: number) => string;
   color?: string;
+  /** Makes each bar a button (e.g. to open the entity detail); receives the bar index. */
+  onSelect?: (index: number) => void;
 }) {
   const mx = Math.max(...items.map((d) => d.value), 0) || 1;
   return (
     <div className={s.hbars}>
-      {items.map((d, i) => (
-        <div key={`${d.label}-${i}`} className={s.hbar} title={d.hint ?? `${d.label}: ${fmtV(d.value)}`}>
+      {items.map((d, i) => {
+        const Tag = onSelect ? "button" : "div";
+        return (
+        <Tag
+          key={`${d.label}-${i}`}
+          type={onSelect ? "button" : undefined}
+          onClick={onSelect ? () => onSelect(i) : undefined}
+          className={s.hbar}
+          title={d.hint ?? `${d.label}: ${fmtV(d.value)}`}
+        >
           <span className={s.rk}>{String(i + 1).padStart(2, "0")}</span>
           <span className={s.nm}>
             {d.label}
@@ -335,9 +355,53 @@ export function HBars({
             <span className={s.fill} style={{ width: `${((d.value / mx) * 100).toFixed(1)}%`, background: color }} />
           </span>
           <span className={s.v}>{fmtV(d.value)}</span>
-        </div>
-      ))}
+        </Tag>
+        );
+      })}
     </div>
+  );
+}
+
+/** Side panel with the detail of one entity; closes on Esc, on the backdrop and on ✕. */
+export function Drawer({
+  eyebrow,
+  title,
+  sub,
+  onClose,
+  children,
+}: {
+  eyebrow?: string;
+  title: string;
+  sub?: string;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  const close = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    close.current?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  return (
+    <>
+      <div className={s.scrim} onClick={onClose} aria-hidden="true" />
+      <aside className={s.drawer} role="dialog" aria-modal="true" aria-label={title}>
+        <div className={s.drawerH}>
+          <div>
+            {eyebrow && <div className={s.eyebrow}>{eyebrow}</div>}
+            <h2>{title}</h2>
+            {sub && <p>{sub}</p>}
+          </div>
+          <button ref={close} type="button" className={s.xbtn} onClick={onClose} aria-label="Chiudi">
+            ✕
+          </button>
+        </div>
+        {children}
+      </aside>
+    </>
   );
 }
 

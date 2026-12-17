@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { Fatturazione, QualitaPsp, Rendicontazione } from "@/components/pagopa-numbers/sections/Other";
+import { Rendicontazione } from "@/components/pagopa-numbers/sections/Other";
+import { Fatturazione, QualitaPsp } from "@/components/pagopa-numbers/sections/Quality";
 import { Posizioni } from "@/components/pagopa-numbers/sections/Posizioni";
 import { Panoramica, type PbtnSectionKey, Transazioni } from "@/components/pagopa-numbers/sections/Transactions";
 import { cx, pn } from "@/components/pagopa-numbers/ui";
@@ -159,9 +160,9 @@ export default function PagopaNumbersPage() {
       ) : section === "posizioni" ? (
         <Posizioni {...props} />
       ) : section === "fatturazione" ? (
-        <Fatturazione />
+        <Fatturazione {...props} />
       ) : section === "qualita-psp" ? (
-        <QualitaPsp />
+        <QualitaPsp {...props} />
       ) : (
         <Rendicontazione />
       )}

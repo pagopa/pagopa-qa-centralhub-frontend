@@ -1,15 +1,30 @@
 "use client";
 
-import { PBTN_PENDING_DOMAINS, PBTN_PSP_SUCCESS, PBTN_WIDGETS as W, type PbtnPeriod } from "@/config/pagopa-numbers";
+import { useState } from "react";
 import {
+  PBTN_BILLING_THRESHOLDS,
+  PBTN_PSP_SUCCESS,
+  PBTN_SOURCES,
+  PBTN_WIDGETS as W,
+  type PbtnPeriod,
+} from "@/config/pagopa-numbers";
+import {
+  enteId,
+  findEnteRank,
   fmtCount,
   fmtEuro,
+  fmtNumber,
   fmtPct,
+  fmtPctSmall,
   formatValue,
   kpiValue,
+  monthLabel,
+  monthKey,
   monthlySeries,
+  rankRows,
   resolveId,
   rowsOf,
+  scalar,
   shareRows,
   successRate,
   toNumber,
@@ -18,14 +33,17 @@ import type { PbtnSnapshot } from "@/types/pagopa-numbers";
 import { usePositionData } from "./Posizioni";
 import {
   Card,
+  Drawer,
   HBars,
   KpiCard,
   Legend,
+  LineChart,
   PageHeader,
   Pending,
   Pill,
   SERIES,
   Sparkline,
+  categoryColor,
   Src,
   Stack100,
   StackChart,
@@ -58,7 +76,8 @@ export function useTransactionData(data: PbtnSnapshot | undefined, period: PbtnP
     positive,
     negative,
     ticket: kpiValue(data, W.kpiTicket, period),
-    success: successRate(positive, negative),
+    // the job writes the rate in "panoramica"; computed from the counts when it is missing
+    success: kpiValue(data, W.kpiSuccess, period) ?? successRate(positive, negative),
     months,
     monthSuccess: months
       .map((m) => successRate(m.positive, m.negative))
@@ -70,19 +89,24 @@ export function useTransactionData(data: PbtnSnapshot | undefined, period: PbtnP
   };
 }
 
-function shareParts(rows: { label: string; count: number; share: number | null }[]) {
+function shareParts(rows: { label: string; count: number; share: number | null }[], colors?: Map<string, string>) {
   const total = rows.reduce((a, r) => a + r.count, 0) || 1;
-  return rows.map((r, i) => ({
-    label: r.label,
-    share: (r.share ?? (r.count / total) * 100) / 100,
-    color: SERIES[i % 4],
-    hint: `${r.label}: ${fmtPct(r.share ?? (r.count / total) * 100)} · ${fmtCount(r.count)}`,
-  }));
+  let k = 0;
+  return rows.map((r) => {
+    const fixed = categoryColor(r.label, 0);
+    const color = colors?.get(r.label) ?? (fixed === SERIES[0] ? SERIES[k++ % 4] : fixed);
+    const share = r.share ?? (r.count / total) * 100;
+    return { label: r.label, share: share / 100, color, hint: `${r.label}: ${fmtPct(share)} · ${fmtCount(r.count)}` };
+  });
 }
 
-/** Touchpoint rows grouped in at most 4 slices, like the mockup (the rest goes in "Altro"). */
-export function topParts(rows: { label: string; count: number; share: number | null }[], max = 4) {
-  if (rows.length <= max) return shareParts(rows);
+/** Rows grouped in at most `max` slices, like the mockup (the rest goes in "Altro", grey). */
+export function topParts(
+  rows: { label: string; count: number; share: number | null }[],
+  max = 4,
+  colors?: Map<string, string>,
+) {
+  if (rows.length <= max) return shareParts(rows, colors);
   const head = rows.slice(0, max - 1);
   const rest = rows.slice(max - 1);
   const other = {
@@ -90,7 +114,7 @@ export function topParts(rows: { label: string; count: number; share: number | n
     count: rest.reduce((a, r) => a + r.count, 0),
     share: rest.every((r) => r.share !== null) ? rest.reduce((a, r) => a + (r.share ?? 0), 0) : null,
   };
-  return shareParts([...head, other]);
+  return shareParts([...head, other], colors);
 }
 
 function successTone(v: number | null): "good" | "warn" | "bad" | "neutral" {
@@ -98,20 +122,44 @@ function successTone(v: number | null): "good" | "warn" | "bad" | "neutral" {
   return v >= PBTN_PSP_SUCCESS.good ? "good" : v >= PBTN_PSP_SUCCESS.warn ? "warn" : "bad";
 }
 
+/** Overview numbers that come from the other domains (billing, PSP quality). */
+function useOverviewData(data: PbtnSnapshot | undefined, period: PbtnPeriod) {
+  const pspOk = kpiValue(data, W.kpiPspOk, period);
+  const pspTotal = scalar(data, PBTN_SOURCES.pspOkTotal.query, PBTN_SOURCES.pspOkTotal.column);
+  return {
+    anomalie: kpiValue(data, W.kpiAnomalie, period),
+    anomalieN: scalar(data, PBTN_SOURCES.anomalieTotal.query, PBTN_SOURCES.anomalieTotal.count),
+    pspOk,
+    pspTotal,
+  };
+}
+
 function Signals({
   t,
   pos,
+  ov,
   go,
 }: {
   t: ReturnType<typeof useTransactionData>;
   pos: ReturnType<typeof usePositionData>;
+  ov: ReturnType<typeof useOverviewData>;
   go: SectionProps["go"];
 }) {
   const signals: { tone: string; title: string; text: string; to: PbtnSectionKey }[] = [];
-  if (t.success !== null) {
-    const tone = successTone(t.success);
+  const toneVar = (tone: string) =>
+    tone === "good" ? "var(--pn-good)" : tone === "warn" ? "var(--pn-warn)" : "var(--pn-bad)";
+  if (ov.pspOk !== null && ov.pspTotal !== null) {
+    const ko = ov.pspTotal - ov.pspOk;
     signals.push({
-      tone: tone === "good" ? "var(--pn-good)" : tone === "warn" ? "var(--pn-warn)" : "var(--pn-bad)",
+      tone: ko > 0 ? "var(--pn-bad)" : "var(--pn-good)",
+      title: `${fmtNumber(ko)} PSP non rispettano tutti i KPI QI`,
+      text: `Conformi su tutti gli 8 KPI: ${fmtNumber(ov.pspOk)} su ${fmtNumber(ov.pspTotal)}.`,
+      to: "qualita-psp",
+    });
+  }
+  if (t.success !== null) {
+    signals.push({
+      tone: toneVar(successTone(t.success)),
       title: `Tasso di successo al ${fmtPct(t.success)}`,
       text: `${fmtCount(t.negative)} transazioni negative nel periodo.`,
       to: "transazioni",
@@ -126,6 +174,16 @@ function Signals({
           ? `Tra quelle con scadenza nel periodo, pagate al ${fmtPct(pos.paidShare)}.`
           : "Posizioni debitorie aperte con scadenza vicina.",
       to: "posizioni",
+    });
+  }
+  if (ov.anomalie !== null) {
+    const tone =
+      ov.anomalie < PBTN_BILLING_THRESHOLDS.good ? "good" : ov.anomalie < PBTN_BILLING_THRESHOLDS.warn ? "warn" : "bad";
+    signals.push({
+      tone: toneVar(tone),
+      title: `Anomalie di fatturazione al ${fmtPctSmall(ov.anomalie)}`,
+      text: `${fmtCount(ov.anomalieN)} transazioni duplicate o incomplete nell'ultimo trimestre.`,
+      to: "fatturazione",
     });
   }
   const tp = t.touchpoint[0];
@@ -146,19 +204,6 @@ function Signals({
       to: "transazioni",
     });
   }
-  const worstPsp = t.psp
-    .map((row) => ({ name: String(row[W.topPsp.columns.name] ?? ""), v: toNumber(row[W.topPsp.columns.success]) }))
-    .filter((r): r is { name: string; v: number } => r.v !== null)
-    .sort((a, b) => a.v - b.v)[0];
-  if (worstPsp) {
-    const tone = successTone(worstPsp.v);
-    signals.push({
-      tone: tone === "good" ? "var(--pn-good)" : tone === "warn" ? "var(--pn-warn)" : "var(--pn-bad)",
-      title: `${worstPsp.name}: successo al ${fmtPct(worstPsp.v)}`,
-      text: "Il più basso tra i primi 10 PSP per volume.",
-      to: "transazioni",
-    });
-  }
   if (signals.length === 0) return <Pending text="I segnali compaiono quando arrivano i dati" height={180} />;
   return (
     <div className={pn.signals}>
@@ -175,11 +220,93 @@ function Signals({
   );
 }
 
+/** Drawer of the N-th entity of "Top 10 enti per transato" (1-based rank, same period). */
+function EnteTransatoDrawer({
+  data,
+  period,
+  periodLabel,
+  rank,
+  name,
+  onClose,
+}: {
+  data: PbtnSnapshot | undefined;
+  period: PbtnPeriod;
+  periodLabel: string;
+  rank: number | null;
+  name: string;
+  onClose: () => void;
+}) {
+  const src = PBTN_SOURCES.entePanoramica;
+  if (rank === null) {
+    return (
+      <Drawer title={name} sub="Transazioni dell’ente." onClose={onClose}>
+        <Pending text="Il job non ha scritto il dettaglio di questo ente per il periodo" height={120} />
+      </Drawer>
+    );
+  }
+  const transato = scalar(data, enteId(src.transato.query, rank, period), src.transato.column);
+  const ticket = scalar(data, enteId(src.ticket.query, rank, period), src.ticket.column);
+  const months = rowsOf(data, enteId(src.perMese.query, rank))
+    .map((row) => ({ key: monthKey(row[src.perMese.monthColumn]), value: toNumber(row[src.perMese.column]) }))
+    .filter((r): r is { key: string; value: number } => r.key !== null && r.value !== null)
+    .sort((a, b) => a.key.localeCompare(b.key));
+  const platformTicket = kpiValue(data, W.kpiTicket, period);
+  return (
+    <Drawer eyebrow={`Top 10 enti per transato · ${periodLabel}`} title={name} sub="Transazioni dell’ente." onClose={onClose}>
+      <div className={pn.mini}>
+        <div className={cx(pn.card, pn.kpi)}>
+          <span className={pn.label}>Transato · {periodLabel}</span>
+          <span className={pn.val}>{fmtEuro(transato)}</span>
+        </div>
+        <div className={cx(pn.card, pn.kpi)}>
+          <span className={pn.label}>Ticket medio</span>
+          <span className={pn.val}>{formatValue(ticket, "euro2")}</span>
+          {platformTicket !== null && <span className={pn.foot}>media piattaforma {formatValue(platformTicket, "euro2")}</span>}
+        </div>
+      </div>
+      <section>
+        <div className={pn.cardH}>
+          <h2>Transazioni per mese</h2>
+          <span className={pn.sub}>ultimi 13 mesi</span>
+        </div>
+        {months.length < 2 ? (
+          <Pending queries={[enteId(src.perMese.query, rank)]} height={160} />
+        ) : (
+          <LineChart
+            label={`Transazioni per mese di ${name}`}
+            labels={months.map((m) => monthLabel(m.key))}
+            series={[{ name: "Transazioni", color: "var(--s1)", area: true, values: months.map((m) => m.value) }]}
+            fmtV={(v) => fmtCount(v)}
+            yfmt={(v) => fmtCount(v)}
+            h={180}
+          />
+        )}
+      </section>
+    </Drawer>
+  );
+}
+
 export function Panoramica({ data, period, periodLabel, go }: SectionProps) {
   const t = useTransactionData(data, period);
   const pos = usePositionData(data, period);
+  const ov = useOverviewData(data, period);
+  const [ente, setEnte] = useState<number | null>(null);
   const tpParts = topParts(t.touchpoint);
+  const tpColors = new Map(tpParts.map((p) => [p.label, p.color]));
+  const tpPrev = shareRows(data, W.touchpointPrev, period);
+  const tpPrevParts = topParts(tpPrev, 4, tpColors);
+  const tpPrevCount = tpPrev.reduce((a, r) => a + r.count, 0);
+  const tpCount = t.touchpoint.reduce((a, r) => a + r.count, 0);
   const metParts = topParts(t.metodo);
+  // two series of 13 months each (the previous one shifted by a year): aligned by position
+  const [curSeries, prevSeries] = W.transatoMensile.series.map((sr) =>
+    rowsOf(data, sr.query)
+      .map((r) => ({ key: monthKey(r[W.transatoMensile.monthColumn]), value: toNumber(r[sr.column]) }))
+      .filter((r): r is { key: string; value: number } => r.key !== null && r.value !== null)
+      .sort((a, b) => a.key.localeCompare(b.key)),
+  );
+  const hasMensile = curSeries.length >= 2;
+  const topEnti = rankRows(data, W.topEntiTransato, period).slice(0, 10);
   return (
     <>
       <PageHeader eyebrow={`Vista direzione · ${periodLabel}`} title="Come sta andando la piattaforma">
@@ -197,7 +324,7 @@ export function Panoramica({ data, period, periodLabel, go }: SectionProps) {
           onClick={() => go("transazioni")}
         />
         <KpiCard
-          id="pn-kpi-tasso-successo"
+          id={W.kpiSuccess.sectionId}
           label="Tasso di successo"
           value={fmtPct(t.success)}
           pending={t.success === null}
@@ -212,41 +339,99 @@ export function Panoramica({ data, period, periodLabel, go }: SectionProps) {
           foot={<span>{pos.aperte === null ? "in arrivo" : pos.paidShare !== null ? `${fmtPct(pos.paidShare)} pagate tra quelle in scadenza` : ""}</span>}
           onClick={() => go("posizioni")}
         />
-        <KpiCard id="pn-kpi-anomalie-fatturazione" label="Anomalie fatturazione" value="—" pending foot={<span>in arrivo</span>} onClick={() => go("fatturazione")} />
-        <KpiCard id="pn-kpi-psp-conformi" label="PSP conformi QI" value="—" pending foot={<span>in arrivo</span>} onClick={() => go("qualita-psp")} />
+        <KpiCard
+          id={W.kpiAnomalie.sectionId}
+          label="Anomalie fatturazione"
+          value={fmtPctSmall(ov.anomalie)}
+          pending={ov.anomalie === null}
+          foot={<span>{ov.anomalie === null ? "in arrivo" : `${fmtCount(ov.anomalieN)} transazioni duplicate o incomplete`}</span>}
+          onClick={() => go("fatturazione")}
+        />
+        <KpiCard
+          id={W.kpiPspOk.sectionId}
+          label="PSP conformi QI"
+          value={
+            ov.pspOk === null ? (
+              "—"
+            ) : (
+              <>
+                {fmtNumber(ov.pspOk)}
+                {ov.pspTotal !== null && <small>/ {fmtNumber(ov.pspTotal)}</small>}
+              </>
+            )
+          }
+          pending={ov.pspOk === null}
+          foot={<span>{ov.pspOk === null ? "in arrivo" : "conformi su tutti gli 8 KPI"}</span>}
+          onClick={() => go("qualita-psp")}
+        />
       </div>
 
       <div className={cx(pn.grid, pn.g2)}>
         <Card
-          id="pn-transato-mensile"
-          title="Transato mensile"
-          sub="ultimi 13 mesi, miliardi di euro"
-          right={<Legend items={[{ label: "anno in corso", color: "var(--s1)", line: true }, { label: "anno precedente", color: "var(--s-prev)", line: true, dash: true }]} />}
-          src="F_TRANSAZIONE, esito positivo"
+          id={W.transatoMensile.sectionId}
+          title={W.transatoMensile.title}
+          sub={W.transatoMensile.sub}
+          right={
+            <Legend
+              items={[
+                { label: W.transatoMensile.series[0].label, color: "var(--s1)", line: true },
+                { label: W.transatoMensile.series[1].label, color: "var(--s-prev)", line: true, dash: true },
+              ]}
+            />
+          }
+          src={W.transatoMensile.source}
         >
-          <Pending height={240} queries={[PBTN_PENDING_DOMAINS.transatoMensile]} />
+          {!hasMensile ? (
+            <Pending height={240} queries={W.transatoMensile.series.map((sr) => sr.query)} />
+          ) : (
+            <LineChart
+              label="Transato mensile, ultimi 13 mesi e stesso mese dell'anno precedente"
+              labels={curSeries.map((m) => monthLabel(m.key))}
+              series={[
+                { name: "Transato", color: "var(--s1)", area: true, values: curSeries.map((m) => m.value / 1e9) },
+                ...(prevSeries.length === curSeries.length
+                  ? [{ name: "Un anno prima", color: "var(--s-prev)", dash: true, values: prevSeries.map((m) => m.value / 1e9) }]
+                  : []),
+              ]}
+              fmtV={(v) => `${fmtNumber(v, 1)} mld €`}
+              yfmt={(v) => fmtNumber(v, 0)}
+            />
+          )}
         </Card>
         <Card id="pn-da-guardare" title="Da guardare" sub="segnali calcolati sui dati del periodo">
-          <Signals t={t} pos={pos} go={go} />
+          <Signals t={t} pos={pos} ov={ov} go={go} />
         </Card>
       </div>
 
       <div className={cx(pn.grid, pn.g2)}>
-        <Card id="pn-top-enti-transato" title="Top 10 enti per transato" sub={periodLabel} src="F_TRANSAZIONE × DIM_ENTE">
-          <Pending height={260} queries={[PBTN_PENDING_DOMAINS.topEnti]} />
+        <Card id={W.topEntiTransato.sectionId} title={W.topEntiTransato.title} sub={`${periodLabel} · clic per il dettaglio dell’ente`} src={W.topEntiTransato.source}>
+          {topEnti.length === 0 ? (
+            <Pending height={260} queries={[resolveId(W.topEntiTransato, period)]} />
+          ) : (
+            <HBars items={topEnti.map((r) => ({ label: r.label, value: r.value }))} fmtV={(v) => fmtEuro(v)} onSelect={(i) => setEnte(i)} />
+          )}
         </Card>
         <Card id="pn-da-dove-pagano" title="Da dove pagano i cittadini" sub="quota di transazioni per touchpoint">
           {tpParts.length === 0 ? (
-            <Pending height={90} />
+            <Pending height={90} queries={[resolveId(W.touchpoint, period)]} />
           ) : (
             <div className={pn.mixrows}>
               <div className={pn.mixrow}>
                 <div className={pn.lab}>
                   <span>{periodLabel}</span>
-                  <span>{fmtCount(t.positive)}</span>
+                  <span>{fmtCount(tpCount)}</span>
                 </div>
                 <Stack100 parts={tpParts} />
               </div>
+              {tpPrevParts.length > 0 && (
+                <div className={pn.mixrow}>
+                  <div className={pn.lab}>
+                    <span>stesso periodo dell’anno precedente</span>
+                    <span>{fmtCount(tpPrevCount)}</span>
+                  </div>
+                  <Stack100 parts={tpPrevParts} />
+                </div>
+              )}
               <Legend items={tpParts.map((p) => ({ label: p.label, color: p.color }))} />
             </div>
           )}
@@ -256,7 +441,7 @@ export function Panoramica({ data, period, periodLabel, go }: SectionProps) {
             <span className={pn.sub}>metodo di pagamento</span>
           </div>
           {metParts.length === 0 ? (
-            <Pending height={90} />
+            <Pending height={90} queries={[resolveId(W.metodo, period)]} />
           ) : (
             <div className={pn.mixrows}>
               <Stack100 parts={metParts} />
@@ -266,6 +451,24 @@ export function Panoramica({ data, period, periodLabel, go }: SectionProps) {
           <Src>F_TRANSAZIONE × DIM_TOUCHPOINT, DIM_METODO</Src>
         </Card>
       </div>
+
+      {ente !== null && topEnti[ente] && (
+        <EnteTransatoDrawer
+          data={data}
+          period={period}
+          periodLabel={periodLabel}
+          rank={findEnteRank(
+            data,
+            [
+              { query: PBTN_SOURCES.entePanoramica.transato.query, period },
+              { query: PBTN_SOURCES.entePanoramica.ticket.query, period },
+            ],
+            topEnti[ente].label,
+          )}
+          name={topEnti[ente].label}
+          onClose={() => setEnte(null)}
+        />
+      )}
     </>
   );
 }

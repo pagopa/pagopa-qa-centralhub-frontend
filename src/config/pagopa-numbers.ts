@@ -21,7 +21,7 @@ export const PBTN_PERIODS: { value: PbtnPeriod; label: string; suffix: string; c
   { value: "anno", label: "Anno a oggi", suffix: "anno_corrente", caption: "anno a oggi" },
 ];
 
-export type PbtnFormat = "euro" | "euro2" | "count" | "pct";
+export type PbtnFormat = "euro" | "euro2" | "count" | "pct" | "pctSmall";
 
 export type PbtnPerPeriod = Record<PbtnPeriod, string>;
 
@@ -265,6 +265,120 @@ export const PBTN_WIDGETS = {
     columns: { label: "ente", value: "posizioni_aperte" },
     format: "count",
   },
+  // --- Panoramica (domain panoramica) ---
+  kpiSuccess: {
+    sectionId: "pn-kpi-tasso-successo",
+    label: "Tasso di successo",
+    query: "tasso_di_successo",
+    periodic: true,
+    column: "tasso_successo",
+    format: "pct",
+  },
+  kpiAnomalie: {
+    sectionId: "pn-kpi-anomalie-fatturazione",
+    label: "Anomalie fatturazione",
+    query: "totale_anomalie_fatturazione",
+    periodic: false,
+    column: "pct_transazioni_anomale",
+    format: "pctSmall",
+  },
+  kpiPspOk: {
+    sectionId: "pn-kpi-psp-conformi",
+    label: "PSP conformi QI",
+    query: "conteggio_psp_tutti_ok",
+    periodic: false,
+    column: "psp_tutti_ok",
+    format: "count",
+  },
+  topEntiTransato: {
+    sectionId: "pn-top-enti-transato",
+    title: "Top 10 enti per transato",
+    source: "F_TRANSAZIONE × DIM_ENTE",
+    query: "top_10_enti_per_transato",
+    periodic: true,
+    columns: { label: "ente", value: "importo_euro" },
+    format: "euro",
+  },
+  touchpointPrev: {
+    sectionId: "pn-da-dove-pagano-anno-precedente",
+    title: "Stesso periodo dell'anno precedente",
+    query: {
+      mese: "transazioni_per_touchpoint_mese_corrente_anno_precedente",
+      trim: "transazioni_per_touchpoint_3mesi_anno_precedente",
+      anno: "transazioni_per_touchpoint_anno_corrente_anno_precedente",
+    },
+    periodic: false,
+    columns: { label: "touchpoint", count: "n_transazioni", share: "percentuale", amount: "importo_euro" },
+  },
+  transatoMensile: {
+    sectionId: "pn-transato-mensile",
+    title: "Transato mensile",
+    sub: "ultimi 13 mesi, miliardi di euro",
+    source: "F_TRANSAZIONE, esito positivo",
+    monthColumn: "mese",
+    series: [
+      { key: "corrente", label: "ultimi 13 mesi", query: "transato_mensile_anno_corrente", column: "importo_euro" },
+      { key: "precedente", label: "anno precedente", query: "transato_mensile_anno_precedente", column: "importo_euro" },
+    ],
+  },
+
+  // --- Fatturazione (domain fatturazione) ---
+  fatFatturabili: {
+    sectionId: "pn-kpi-fatturabili",
+    label: "Transazioni fatturabili",
+    query: "transazioni_fatturabili",
+    periodic: false,
+    column: "n_transazioni_fatturabili",
+    format: "count",
+  },
+  fatControvalore: {
+    sectionId: "pn-kpi-controvalore",
+    label: "Controvalore",
+    query: "controvalore_fatturabili",
+    periodic: false,
+    column: "controvalore_transazioni",
+    format: "euro",
+  },
+  fatDuplicate: {
+    sectionId: "pn-kpi-duplicate",
+    label: "Transazioni duplicate",
+    query: "transazioni_doppie",
+    periodic: false,
+    column: "pct_transazioni_doppie",
+    format: "pctSmall",
+  },
+  fatDuplicateN: {
+    sectionId: "pn-kpi-duplicate",
+    label: "Transazioni duplicate (numero)",
+    query: "transazioni_doppie",
+    periodic: false,
+    column: "n_transazioni_doppie",
+    format: "count",
+  },
+  fatIncomplete: {
+    sectionId: "pn-kpi-incomplete",
+    label: "Transazioni incomplete",
+    query: "transazioni_incomplete",
+    periodic: false,
+    column: "perc_transazioni_incomplete",
+    format: "pctSmall",
+  },
+  fatIncompleteN: {
+    sectionId: "pn-kpi-incomplete",
+    label: "Transazioni incomplete (numero)",
+    query: "transazioni_incomplete",
+    periodic: false,
+    column: "n_transazioni_incomplete",
+    format: "count",
+  },
+  fatDanno: {
+    sectionId: "pn-danno",
+    label: "Controvalore esposto (“danno”)",
+    query: "danno_controvalore_esposto",
+    periodic: false,
+    column: "valore_errore_eur",
+    format: "euro2",
+  },
 } as const satisfies {
   kpiTransato: PbtnKpiWidget;
   kpiPositive: PbtnKpiWidget;
@@ -285,11 +399,36 @@ export const PBTN_WIDGETS = {
   posCalendario: PbtnRankWidget;
   posFlussi: PbtnSeriesWidget;
   posTopEnti: PbtnRankWidget;
+  kpiSuccess: PbtnKpiWidget;
+  kpiAnomalie: PbtnKpiWidget;
+  kpiPspOk: PbtnKpiWidget;
+  topEntiTransato: PbtnRankWidget;
+  touchpointPrev: PbtnShareWidget;
+  transatoMensile: PbtnSeriesWidget;
+  fatFatturabili: PbtnKpiWidget;
+  fatControvalore: PbtnKpiWidget;
+  fatDuplicate: PbtnKpiWidget;
+  fatDuplicateN: PbtnKpiWidget;
+  fatIncomplete: PbtnKpiWidget;
+  fatIncompleteN: PbtnKpiWidget;
+  fatDanno: PbtnKpiWidget;
 };
 
 /** Which widgets each section of the page shows (also drives the "query senza dati" list). */
 export const PBTN_SECTION_WIDGETS: Record<string, (keyof typeof PBTN_WIDGETS)[]> = {
-  panoramica: ["kpiTransato", "kpiPositive", "kpiNegative", "kpiTicket", "mensile", "touchpoint", "metodo", "posAperte", "posStato"],
+  panoramica: [
+    "kpiTransato",
+    "kpiPositive",
+    "kpiSuccess",
+    "posAperte",
+    "kpiAnomalie",
+    "kpiPspOk",
+    "transatoMensile",
+    "topEntiTransato",
+    "touchpoint",
+    "touchpointPrev",
+    "metodo",
+  ],
   transazioni: [
     "kpiTransato",
     "kpiPositive",
@@ -313,18 +452,94 @@ export const PBTN_SECTION_WIDGETS: Record<string, (keyof typeof PBTN_WIDGETS)[]>
     "posFlussi",
     "posTopEnti",
   ],
+  fatturazione: ["fatFatturabili", "fatControvalore", "fatDuplicate", "fatIncomplete", "fatDanno"],
+  "qualita-psp": ["kpiPspOk"],
 };
 
 /** Success threshold of the PSP table: green from `good`, amber from `warn`, red below. */
 export const PBTN_PSP_SUCCESS = { good: 95, warn: 94 };
 
 /**
- * Cards of the mockup that no query feeds yet, by section, with the domain expected to feed them.
- * They keep their place in the layout and show a placeholder until a widget above is wired.
+ * Sources whose shape does not fit the widget types above (lists read column by column).
+ * Ids and columns are those of the files written by the job ("mappatura_query").
  */
-export const PBTN_PENDING_DOMAINS = {
-  topEnti: "gpd_top_10_enti, pan_top_10_enti",
-  fatturazione: "fatturazione",
-  qualitaPsp: "psp_kpi",
-  transatoMensile: "biz_event (query del transato per mese, anno corrente e precedente)",
+export const PBTN_SOURCES = {
+  /** Detail drawer of the N-th entity of "Top 10 enti per transato" (same ranking as the period). */
+  entePanoramica: {
+    transato: { query: "ente_pos{n}_transato", column: "importo_euro" },
+    ticket: { query: "ente_pos{n}_ticket_medio", column: "ticket_medio" },
+    perMese: { query: "ente_pos{n}_transazioni_per_mese", monthColumn: "mese", column: "n_transazioni" },
+  },
+  /** Detail drawer of the N-th entity of "Top 10 enti per posizioni aperte". */
+  entePosizioni: {
+    pagate: {
+      query: "ente_pos{n}_posizioni_pagate_entro_scadenza",
+      share: "percentuale",
+      paid: "pagate_entro_scadenza",
+      total: "posizioni_totali",
+    },
+    sistema: {
+      query: "ente_pos{n}_posizioni_aperte_per_sistema_di_gestione",
+      label: "sistema",
+      count: "posizioni_aperte",
+      share: "quota",
+    },
+  },
+  pspOkTotal: { query: "conteggio_psp_tutti_ok", column: "numero_psp_distinti" },
+  anomalieTotal: { query: "totale_anomalie_fatturazione", count: "n_transazioni_anomale" },
+  fatTrend: {
+    query: "trend_trimestrale",
+    label: "periodo",
+    total: "n_fatturabili",
+    series: [
+      { key: "corrette", label: "Corrette", column: "n_corrette" },
+      { key: "duplicate", label: "Duplicate", column: "n_doppie" },
+      { key: "incomplete", label: "Incomplete", column: "n_incomplete" },
+    ],
+  },
+  fatPerPsp: {
+    query: "anomalie_per_psp",
+    columns: {
+      key: "psp_id",
+      name: "psp_name",
+      fatturabili: "n_fatturabili",
+      duplicate: "pct_doppie",
+      incomplete: "pct_incomplete",
+      totale: "pct_totale_anomalie",
+    },
+    rows: 10,
+  },
+  /**
+   * PSP × KPI matrix. The month is part of the id written by the job (e.g. "_ottobre"), so it is
+   * matched by prefix; the mapping calls it dettaglio_kpi_per_psp_mese_meno_2.
+   */
+  qiMatrix: {
+    queryPrefix: "dettaglio_kpi_per_psp_",
+    columns: { key: "psp_id", name: "psp_company_name", kpi: "kpi_id", value: "perc_kpi", outcome: "kpi_outcome" },
+    okValue: "OK",
+    rows: 15,
+  },
+  qiWorst: {
+    query: "elenco_peggiori_psp",
+    columns: { key: "psp_id", name: "psp_company_name", ok: "numero_ok", total: "totale_kpi" },
+  },
 } as const;
+
+/** The 8 QI KPIs, by the kpi_id written by the job; `label` is the short name of the mockup. */
+export const PBTN_QI_KPIS: { id: string; label: string; full: string }[] = [
+  { id: "LFDR", label: "Late FdR", full: "Late FdR" },
+  { id: "NRFDR", label: "Missing FdR", full: "Not Reported / Not Received FdR" },
+  { id: "WPNFDR", label: "Wrong Payment Nr.", full: "Wrong Payment Number FdR" },
+  { id: "WAFDR", label: "Wrong Amount FdR", full: "Wrong Amount FdR" },
+  { id: "TPNP", label: "Time Notify Payment", full: "Time pspNotifyPayment" },
+  { id: "TNSPO", label: "Time Send Outcome", full: "Time Notify sendPaymentOutcome" },
+  { id: "LSPO", label: "Late Send Outcome", full: "Late sendPaymentOutcome" },
+  { id: "DASPO", label: "Diff. Activate / Outcome", full: "Difference Activate - sendPaymentOutcome" },
+];
+
+/** Billing quality light, on duplicate + incomplete %: green below `good`, amber below `warn` (mockup values). */
+export const PBTN_BILLING_THRESHOLDS = { good: 1.5, warn: 2.5 };
+
+/** Labels drawn in grey: data not classified by the source ("Non valorizzato") and the "Altro" remainder. */
+export const PBTN_NEUTRAL_LABELS = /^(non valorizzat[oa]|n\/?d|null|)$/i;
+export const PBTN_REST_LABELS = /^altro$/i;
