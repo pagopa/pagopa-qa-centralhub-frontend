@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   fmtCount,
   fmtEuro,
+  fmtPctSmall,
+  findEnteRank,
   kpiValue,
   missingIds,
   monthlySeries,
@@ -9,6 +11,7 @@ import {
   rankRows,
   requiredIds,
   resolveId,
+  rowsByPrefix,
   scalar,
   seriesByMonth,
   shareRows,
@@ -138,5 +141,24 @@ describe("pagopa-numbers", () => {
       labels: ["Nov 26", "Dic 26"],
       values: { nuove: [29, 18], pagate: [0, 6] },
     });
+  });
+
+  it("formats tiny percentages with two significant digits", () => {
+    expect(fmtPctSmall(0.0001839652)).toBe("0,00018%");
+    expect(fmtPctSmall(0)).toBe("0%");
+    expect(fmtPctSmall(1.5)).toBe("1,50%");
+    expect(fmtPctSmall(null)).toBe("—");
+  });
+
+  it("finds an entity by name in the ente_posN queries and reads ids by prefix", () => {
+    const snap = snapshot({
+      ente_pos1_posizioni_aperte_per_sistema_di_gestione: [{ ente: "AMA S.P.A.", sistema: "ACA" }],
+      ente_pos2_posizioni_aperte_per_sistema_di_gestione: [{ ente: "COMUNE DI FIRENZE", sistema: "GPD" }],
+      dettaglio_kpi_per_psp_ottobre: [{ psp_id: "P1" }],
+    });
+    const t = [{ query: "ente_pos{n}_posizioni_aperte_per_sistema_di_gestione" }];
+    expect(findEnteRank(snap, t, "comune di firenze")).toBe(2);
+    expect(findEnteRank(snap, t, "Altro ente")).toBeNull();
+    expect(rowsByPrefix(snap, "dettaglio_kpi_per_psp_")).toEqual([{ psp_id: "P1" }]);
   });
 });

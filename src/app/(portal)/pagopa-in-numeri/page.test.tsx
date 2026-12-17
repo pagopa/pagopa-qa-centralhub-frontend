@@ -42,6 +42,17 @@ const SNAPSHOT: PbtnSnapshot = {
     top_10_enti_per_posizioni_debitorie_aperte: dataset("top_10_enti_per_posizioni_debitorie_aperte", [
       { ente: "COMUNE DI ESEMPIO", posizioni_aperte: 5_897_219 },
     ]),
+    top_10_enti_per_transato_mese_corrente: dataset("top_10_enti_per_transato_mese_corrente", [
+      { ente: "Ente Uno", importo_euro: 780_000_000 },
+      { ente: "Ente Due", importo_euro: 375_000_000 },
+    ]),
+    ente_pos2_transato_mese_corrente: dataset("ente_pos2_transato_mese_corrente", [{ ente: "Ente Due", importo_euro: 375_000_000 }]),
+    ente_pos2_ticket_medio_mese_corrente: dataset("ente_pos2_ticket_medio_mese_corrente", [{ ente: "Ente Due", ticket_medio: 304.5 }]),
+    conteggio_psp_tutti_ok: dataset("conteggio_psp_tutti_ok", [{ psp_tutti_ok: 78, numero_psp_distinti: 318 }]),
+    dettaglio_kpi_per_psp_ottobre: dataset("dettaglio_kpi_per_psp_ottobre", [
+      { psp_id: "P1", psp_company_name: "Banca Uno", kpi_id: "DASPO", perc_kpi: 15.39, kpi_outcome: "KO" },
+      { psp_id: "P1", psp_company_name: "Banca Uno", kpi_id: "LFDR", perc_kpi: 0, kpi_outcome: "OK" },
+    ]),
     top_10_psp_per_volume_mese_corrente: dataset("top_10_psp_per_volume_mese_corrente", [
       { psp_id: "P1", psp: "Banca Uno", transazioni: 1000, successo: 96.1, importo: 5000 },
     ]),
@@ -76,6 +87,24 @@ describe("pagoPA in numeri page", () => {
     render(<PagopaNumbersPage />);
     expect(screen.getByText("Alcuni dati sono in arrivo")).toBeInTheDocument();
     expect(screen.queryByText("Alcuni domini non sono aggiornati")).not.toBeInTheDocument();
+  });
+
+  it("opens the detail of an entity of the Top 10 by name", async () => {
+    render(<PagopaNumbersPage />);
+    await userEvent.click(screen.getByRole("button", { name: /Ente Due/ }));
+    const drawer = screen.getByRole("dialog", { name: "Ente Due" });
+    expect(within(drawer).getByText("375 mln €")).toBeInTheDocument();
+    expect(within(drawer).getByText("304,50 €")).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("shows the PSP × KPI matrix with the outcome written by the job", async () => {
+    render(<PagopaNumbersPage />);
+    await userEvent.click(within(screen.getByRole("navigation", { name: "Sezioni" })).getByRole("button", { name: /Qualità PSP/ }));
+    expect(screen.getByRole("table", { name: "Matrice PSP per KPI" })).toBeInTheDocument();
+    expect(screen.getByText("✕ 15,39")).toBeInTheDocument();
+    expect(screen.getByText("240 con almeno un KPI mancato")).toBeInTheDocument();
   });
 
   it("is guarded by its own permission", () => {
