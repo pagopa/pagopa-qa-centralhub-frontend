@@ -15,9 +15,17 @@ const mocks = vi.hoisted(() => ({
   can: true,
   state: {} as Record<string, unknown>,
   syncs: [] as unknown[],
+  updateScope: vi.fn(),
+  removeObject: vi.fn(),
+  push: vi.fn(),
+  scopes: [] as unknown[],
+  suites: [] as string[],
 }));
 
-vi.mock("next/navigation", () => ({ useParams: () => ({ testObjectId: "t1" }) }));
+vi.mock("next/navigation", () => ({
+  useParams: () => ({ testObjectId: "t1" }),
+  useRouter: () => ({ push: mocks.push }),
+}));
 vi.mock("@/hooks/usePermissions", () => ({ usePermissions: () => ({ can: () => mocks.can }) }));
 vi.mock("@/hooks/useTestLifecycle", () => ({
   useTlTraceDetail: (testObjectId: string) => {
@@ -25,6 +33,10 @@ vi.mock("@/hooks/useTestLifecycle", () => ({
     return mocks.state;
   },
   usePatchTlTestObject: () => ({ mutate: mocks.patch, isPending: false, ...mocks.patchState }),
+  useTlScopes: () => ({ data: mocks.scopes }),
+  useTlResultSuites: () => ({ data: mocks.suites }),
+  useUpdateTlScope: () => ({ mutate: mocks.updateScope, isPending: false }),
+  useDeleteTlTestObject: () => ({ mutate: mocks.removeObject, isPending: false }),
   useSyncTlDocument: () => ({ mutateAsync: mocks.sync, isPending: false }),
   useTlSyncs: () => ({ data: mocks.syncs }),
   useAckTlSync: () => ({ mutateAsync: mocks.ack, isPending: false }),
@@ -49,6 +61,11 @@ beforeEach(() => {
   mocks.can = true;
   mocks.syncs = [SYNC];
   mocks.state = { data: DETAIL, isLoading: false, isError: false };
+  mocks.updateScope.mockReset();
+  mocks.removeObject.mockReset();
+  mocks.push.mockReset();
+  mocks.scopes = [];
+  mocks.suites = [];
 });
 
 describe("traceability detail page", () => {
@@ -281,7 +298,12 @@ describe("traceability detail page", () => {
     expect(screen.queryByRole("button", { name: "Nuovo requisito" })).toBeNull();
   });
 
-  it("says which other scopes contribute their scenarios", () => {
+  it("shows the linked scopes as tags and links or unlinks a scope", async () => {
+    mocks.scopes = [
+      { id: "s1", code: "POS", name: "POS", test_object_id: "t1", test_object: "POS fisici" },
+      { id: "s2", code: "POSE2E", name: "POS e2e", test_object_id: "t1", test_object: "POS fisici" },
+      { id: "s3", code: "ODP", name: "ODP", test_object_id: "t9", test_object: "Altro" },
+    ];
     mocks.state = {
       data: {
         ...DETAIL,
@@ -294,12 +316,47 @@ describe("traceability detail page", () => {
       isError: false,
     };
     render(<Page />);
-    expect(screen.getByText(/Ambiti collegati/)).toHaveTextContent("POS, POS e2e");
+    const scopes = screen.getByRole("list", { name: "Ambiti collegati" });
+    expect(scopes).toHaveTextContent("POS (POS)");
+    expect(scopes).toHaveTextContent("POS e2e (POSE2E)");
+    // a scope of another object says it will move here
+    const add = screen.getByLabelText("Ambiti collegati: aggiungi");
+    expect(add).toHaveTextContent("ODP (ODP) — ora collegato a Altro");
+    await userEvent.selectOptions(add, "s3");
+    expect(mocks.updateScope).toHaveBeenLastCalledWith({ id: "s3", test_object: "POS fisici" }, expect.anything());
+    await userEvent.click(screen.getByRole("button", { name: "Rimuovi POS e2e (POSE2E)" }));
+    expect(mocks.updateScope).toHaveBeenLastCalledWith({ id: "s2", test_object: null }, expect.anything());
   });
 
-  it("says nothing about other scopes when there are none", () => {
+  it("adds and removes the suites the results come from", async () => {
+    mocks.suites = ["pos", "pos-e2e"];
+    mocks.state = { data: { ...DETAIL, result_sources: ["pos"] }, isLoading: false, isError: false };
     render(<Page />);
-    expect(screen.queryByText(/Ambiti collegati/)).toBeNull();
+    expect(screen.getByRole("list", { name: "Suite dei risultati" })).toHaveTextContent("pos");
+    await userEvent.selectOptions(screen.getByLabelText("Suite dei risultati: aggiungi"), "pos-e2e");
+    expect(mocks.patch).toHaveBeenLastCalledWith(
+      { id: "t1", result_sources: ["pos", "pos-e2e"] },
+      expect.anything(),
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Rimuovi pos" }));
+    expect(mocks.patch).toHaveBeenLastCalledWith({ id: "t1", result_sources: [] }, expect.anything());
+  });
+
+  it("offers to delete an empty object and hides the editing without permission", async () => {
+    mocks.state = {
+      data: { ...DETAIL, requirements: [], documents: [], contributing_scopes: [] },
+      isLoading: false,
+      isError: false,
+    };
+    const { unmount } = render(<Page />);
+    await userEvent.click(screen.getByRole("button", { name: "Elimina oggetto" }));
+    expect(mocks.removeObject).toHaveBeenCalledWith("t1", expect.anything());
+    unmount();
+    mocks.can = false;
+    mocks.scopes = [{ id: "s3", code: "ODP", name: "ODP", test_object_id: null, test_object: null }];
+    render(<Page />);
+    expect(screen.queryByRole("button", { name: "Elimina oggetto" })).toBeNull();
+    expect(screen.queryByLabelText("Ambiti collegati: aggiungi")).toBeDisabled();
   });
 
   it("keeps the links of an SRS to BRDs of other initiatives when saving with a filter active", async () => {

@@ -1,6 +1,7 @@
 "use client";
 
 import { Spinner } from "@/components/ui/Spinner";
+import Link from "next/link";
 import { useState } from "react";
 import { Pencil, Trash2 } from "lucide-react";
 import {
@@ -26,6 +27,7 @@ import {
   validationMessages,
 } from "@/lib/test-lifecycle";
 import { QaEpicPicker } from "./QaEpicPicker";
+import { NewTraceObjectForm } from "./trace/NewTraceObjectForm";
 import type { TlScope } from "@/types/test-lifecycle";
 
 const CODE_PATTERN = /^[A-Za-z][A-Za-z0-9]{1,19}$/;
@@ -93,16 +95,26 @@ export function ScopeManagerDialog({
   const hasFeatures = editing !== null && editing !== "new" && editing.feature_count > 0;
   const codeValid = CODE_PATTERN.test(form.code.trim());
   const canSubmit = !!form.name.trim() && codeValid && !!form.area && !isPending;
-  // the current value stays selectable even if it is not among the candidates any more
+  // only traceability objects (with an id); the current value stays selectable even if it is
+  // not one any more
+  const traceObjects = (testObjects ?? []).filter((o) => o.id);
   const testObjectNames = Array.from(
-    new Set([...(testObjects ?? []).map((o) => o.name), ...(form.test_object ? [form.test_object] : [])]),
+    new Set([...traceObjects.map((o) => o.name), ...(form.test_object ? [form.test_object] : [])]),
   ).sort((a, b) => a.localeCompare(b));
+  const [creatingObject, setCreatingObject] = useState(false);
+  const chosenObject = traceObjects.find((o) => o.name.toLowerCase() === form.test_object.toLowerCase());
+  const editingId = editing !== null && editing !== "new" ? editing.id : null;
+  // the other scopes whose scenarios count for the same object
+  const siblings = chosenObject
+    ? (scopes ?? []).filter((s) => s.test_object_id === chosenObject.id && s.id !== editingId)
+    : [];
   const blocked = apiErrorBlocked(mutation.error);
 
   const startEdit = (target: TlScope | "new") => {
     createScope.reset();
     updateScope.reset();
     setForm(target === "new" ? EMPTY : toForm(target));
+    setCreatingObject(false);
     setEditing(target);
   };
 
@@ -234,10 +246,20 @@ export function ScopeManagerDialog({
                 ))}
               </select>
             </label>
-            <label className="flex flex-col gap-1 font-mono text-[11px] uppercase text-text-muted">
-              Cartella repository
-              <input className={INPUT_CLASS} value={form.repo_folder} onChange={set("repo_folder")} />
-            </label>
+            <div className="flex flex-col gap-1 font-mono text-[11px] uppercase text-text-muted">
+              <label htmlFor="tl-scope-repo-folder">Cartella radice sul repository</label>
+              <input
+                id="tl-scope-repo-folder"
+                className={INPUT_CLASS}
+                value={form.repo_folder}
+                onChange={set("repo_folder")}
+                placeholder="Es. src/integration/wisp/features"
+              />
+              <span className="normal-case font-sans text-[12px] text-text-dim">
+                Comprende le sottocartelle: ogni feature può stare in una sottocartella, scelta nel suo
+                percorso. Le nuove feature partono da qui.
+              </span>
+            </div>
             <div className="flex flex-col gap-1 font-mono text-[11px] uppercase text-text-muted">
               <label htmlFor="tl-scope-owner-team">Team owner</label>
               <input
@@ -261,25 +283,58 @@ export function ScopeManagerDialog({
               Componente Jira
               <input className={INPUT_CLASS} value={form.jira_component} onChange={set("jira_component")} placeholder="Es. FDR" />
             </label>
-            <div className="flex flex-col gap-1 font-mono text-[11px] uppercase text-text-muted">
-              <label htmlFor="tl-scope-test-object">A quale test object è collegato questo ambito?</label>
+            <fieldset className="flex flex-col gap-2 rounded-[var(--radius-sm)] border border-border bg-subtle p-3">
+              <legend className="px-1 font-mono text-[11px] uppercase text-text-muted">Tracciabilità</legend>
+              <label htmlFor="tl-scope-test-object" className="text-[13px] text-text">
+                Oggetto di tracciabilità
+              </label>
               <select
                 id="tl-scope-test-object"
                 className={INPUT_CLASS}
-                value={form.test_object}
-                onChange={(e) => setForm((prev) => ({ ...prev, test_object: e.target.value }))}
+                value={creatingObject ? "__new__" : form.test_object}
+                onChange={(e) => {
+                  if (e.target.value === "__new__") {
+                    setCreatingObject(true);
+                    return;
+                  }
+                  setCreatingObject(false);
+                  setForm((prev) => ({ ...prev, test_object: e.target.value }));
+                }}
               >
-                <option value="">Nessuno</option>
+                <option value="">Nessuno: gli scenari non contano in Tracciabilità</option>
                 {testObjectNames.map((name) => (
                   <option key={name} value={name}>
                     {name}
                   </option>
                 ))}
+                <option value="__new__">+ Nuovo oggetto di tracciabilità…</option>
               </select>
-              <span className="normal-case font-sans text-[12px] text-text-dim">
-                Più ambiti possono essere collegati allo stesso test object.
+              {creatingObject && (
+                <NewTraceObjectForm
+                  onCreated={(created) => {
+                    setCreatingObject(false);
+                    setForm((prev) => ({ ...prev, test_object: created.name }));
+                  }}
+                  onCancel={() => setCreatingObject(false)}
+                />
+              )}
+              <span className="text-[12px] text-text-dim">
+                {chosenObject ? (
+                  <>
+                    Gli scenari di questo ambito contano per la copertura dei requisiti di{" "}
+                    <strong>{chosenObject.name}</strong>.{" "}
+                    {siblings.length > 0
+                      ? `Vi contano anche: ${siblings.map((s) => s.name).join(", ")}. `
+                      : ""}
+                    <Link href={`/test-lifecycle/tracciabilita/${chosenObject.id}`} className="underline">
+                      Apri in Tracciabilità
+                    </Link>
+                  </>
+                ) : (
+                  "Collega l'ambito a un oggetto di tracciabilità per far contare i suoi scenari nella copertura dei requisiti. Più ambiti possono contare per lo stesso oggetto."
+                )}
               </span>
-            </div>
+            </fieldset>
             {errorText && (
               <p role="alert" className="text-danger text-[13px]">{errorText}</p>
             )}

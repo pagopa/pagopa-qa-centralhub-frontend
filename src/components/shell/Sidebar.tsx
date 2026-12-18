@@ -71,8 +71,16 @@ export function Sidebar() {
     return true;
   }
 
-  const isItemActive = (item: NavItem) =>
-    !item.external && (item.href === "/" ? pathname === "/" : pathname.startsWith(item.href));
+  const matches = (item: NavItem) =>
+    !item.external &&
+    (item.href === "/"
+      ? pathname === "/"
+      : pathname === item.href || pathname.startsWith(`${item.href}/`));
+  // only the most specific entry is active: on /test-lifecycle/tracciabilita, not Test Lifecycle too
+  const activeHref = NAV_SECTIONS.flatMap((section) => section.items)
+    .filter(matches)
+    .reduce<string | null>((best, item) => (!best || item.href.length > best.length ? item.href : best), null);
+  const isItemActive = (item: NavItem) => matches(item) && item.href === activeHref;
 
   /** Sections with at least one entry to show; `visible` ignores the filter, `items` applies it. */
   const sections = NAV_SECTIONS.map((section) => {

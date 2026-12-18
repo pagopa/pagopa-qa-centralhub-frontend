@@ -401,6 +401,29 @@ describe("Sidebar feature visibility", () => {
       expect(await screen.findByRole("link", { name: "Settings Gherkin" })).toBeInTheDocument();
     });
 
+    it("marks only the most specific entry and indents a child page", async () => {
+      mocks.apiClient.mockResolvedValue({
+        items: [
+          ...featureItems.map(([key, label, route, action, external]) => ({
+            key, label, route, action, external, enabled: true,
+          })),
+          {
+            key: "test_lifecycle", label: "Test Lifecycle", route: "/test-lifecycle",
+            action: "view:test_lifecycle", external: false, enabled: true,
+          },
+        ],
+      });
+      mocks.pathname = "/test-lifecycle/tracciabilita/abc";
+      renderSidebar();
+
+      const child = await screen.findByRole("link", { name: "Tracciabilità" });
+      const parent = screen.getByRole("link", { name: "Test Lifecycle" });
+      expect(child).toHaveAttribute("aria-current", "page");
+      expect(parent).not.toHaveAttribute("aria-current");
+      expect(child.className).toContain("ml-[18px]");
+      expect(parent.className).not.toContain("ml-[18px]");
+    });
+
     it("shows a section whose only visible entries are in a closed section", async () => {
       allEnabled();
       mocks.can.mockImplementation((action: string) => action === "manage:bdd");

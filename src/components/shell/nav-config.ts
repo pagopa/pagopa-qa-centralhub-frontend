@@ -37,6 +37,8 @@ export interface NavItem {
   action?: string;
   requiresSuperadmin?: boolean;
   featureKey?: string;
+  /** Href of the entry this one is a page of: shown indented under it. */
+  parent?: string;
 }
 
 export interface NavSectionConfig {
@@ -70,7 +72,7 @@ export const NAV_SECTIONS: NavSectionConfig[] = [
     items: [
       { href: "/bdd", label: "Gherkin Generator", icon: Sparkles, action: "view:bdd", featureKey: "bdd" },
       { href: "/test-lifecycle", label: "Test Lifecycle", icon: ListChecks, action: "view:test_lifecycle", featureKey: "test_lifecycle" },
-      { href: "/test-lifecycle/tracciabilita", label: "Tracciabilità", icon: Waypoints, action: "view:test_lifecycle", featureKey: "test_lifecycle" },
+      { href: "/test-lifecycle/tracciabilita", label: "Tracciabilità", icon: Waypoints, action: "view:test_lifecycle", featureKey: "test_lifecycle", parent: "/test-lifecycle" },
     ],
   },
   {

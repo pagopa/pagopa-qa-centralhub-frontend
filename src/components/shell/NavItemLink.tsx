@@ -27,7 +27,7 @@ export function NavItemLink({ item, href, tone, active, rail, unread = 0 }: NavI
   const iconSize = rail ? 20 : 18;
   const className = [
     "flex items-center gap-[10px] rounded-[var(--radius-sm)] py-[7px] text-[14px] text-text no-underline transition-colors",
-    rail ? "justify-center px-0" : "border-l-2 py-[7px] pl-[10px] pr-[10px]",
+    rail ? "justify-center px-0" : `border-l-2 py-[7px] pr-[10px] ${item.parent ? "ml-[18px] pl-[10px]" : "pl-[10px]"}`,
     active ? "font-medium" : "hover:bg-hover",
     !rail && (active ? "border-[color:var(--area)]" : "border-transparent"),
   ]

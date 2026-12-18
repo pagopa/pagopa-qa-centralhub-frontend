@@ -17,6 +17,7 @@ import { CoverageMatrix } from "@/components/test-lifecycle/trace/CoverageMatrix
 import { SummaryStrip } from "@/components/test-lifecycle/trace/SummaryStrip";
 import { SyncBar, openSyncs, pendingChanges } from "@/components/test-lifecycle/trace/SyncBar";
 import { SyncDiffDialog } from "@/components/test-lifecycle/trace/SyncDiffDialog";
+import { TraceLinksPanel } from "@/components/test-lifecycle/trace/TraceLinksPanel";
 import { usePermissions } from "@/hooks/usePermissions";
 import {
   useAckTlSync,
@@ -123,11 +124,6 @@ export default function TraceabilityDetailPage() {
             <ArrowLeft size={14} aria-hidden /> Tracciabilità
           </Link>
           <h1 className="text-xl font-semibold text-text">{detail.name}</h1>
-          {contributing.length > 0 && (
-            <span className="text-[12px] text-text-muted">
-              {`Ambiti collegati: ${contributing.map((c) => c.name).join(", ")}`}
-            </span>
-          )}
         </div>
         <div className="flex flex-wrap items-end gap-2">
           <label className="flex flex-col gap-1 text-[12px] text-text-dim">
@@ -170,6 +166,8 @@ export default function TraceabilityDetailPage() {
           </a>
         </div>
       </div>
+
+      <TraceLinksPanel detail={detail} testObjectId={testObjectId} canEdit={canEdit} />
 
       <SyncBar
         documents={detail.documents}
