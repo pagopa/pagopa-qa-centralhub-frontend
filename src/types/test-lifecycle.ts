@@ -780,11 +780,27 @@ export interface TlMoveResult {
 export type TlReferenceEnv = "DEV" | "UAT" | "PROD" | "ALL";
 
 /** A component under test: `id` is null while no scope or requirement uses it yet. */
+/**
+ * A traceability object (`id` set) or a name only known from the test results or the Status Page
+ * (`id` null). The name of an object is free; its results come from the suites in `result_sources`.
+ */
 export interface TlTestObject {
   id: string | null;
   name: string;
   scope_count: number;
   reference_env?: TlReferenceEnv | null;
+  /** Test suite names (as the results carry them) whose results count for the object. */
+  result_sources?: string[];
+  /** Some test results carry the name (for an object: one of its result suites). */
+  has_runs?: boolean;
+}
+
+/** Subfolders of a scope's root folder holding feature files; "" is the root itself. */
+export interface TlScopeFolders {
+  root: string | null;
+  folders: string[];
+  /** False when the repository could not be read. */
+  available: boolean;
 }
 export type TlRequirementKind = "brd" | "srs";
 export type TlImportance = "must" | "should" | "could" | "wont";
@@ -946,6 +962,8 @@ export interface TlTraceDetail extends TlTraceCard {
   initiative_summaries: TlInitiativeSummary[];
   /** The scopes linked to the test object: their scenarios all count. */
   contributing_scopes?: TlContributingScope[];
+  /** The test suites whose results count. */
+  result_sources?: string[];
   environments_available: string[];
   documents: TlRequirementDocument[];
   last_sync: TlRequirementSyncInfo | null;

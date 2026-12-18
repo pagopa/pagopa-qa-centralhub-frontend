@@ -10,7 +10,8 @@ const mocks = vi.hoisted(() => ({
   mutate: vi.fn(),
   createTask: vi.fn(),
   generate: vi.fn(),
-  pathCheck: { exists_on_base: false } as { exists_on_base: boolean } | undefined,
+  pathCheck: { exists_on_base: false } as { exists_on_base: boolean; outside_scope?: boolean } | undefined,
+  folders: undefined as { root: string | null; folders: string[]; available: boolean } | undefined,
 }));
 
 vi.mock("@/hooks/useTestLifecycle", () => ({
@@ -18,6 +19,7 @@ vi.mock("@/hooks/useTestLifecycle", () => ({
   useCreateTlJiraTask: () => ({ mutateAsync: mocks.createTask, isPending: false }),
   useGenerateTlSynopsis: () => ({ mutate: mocks.generate, isPending: false }),
   useTlPathCheck: (_id: string, path: string | null) => ({ data: path ? mocks.pathCheck : undefined }),
+  useTlScopeFolders: () => ({ data: mocks.folders }),
 }));
 vi.mock("@/hooks/useUsers", () => ({
   useUsers: () => ({
@@ -536,6 +538,50 @@ describe("FeatureMetaPanel", () => {
       renderPanel({ feat: { target_path: "src/x/b.feature", file_path: "src/x/b.feature" } });
       expect(screen.getByText("Esiste già un file con questo percorso su main.")).toBeInTheDocument();
       mocks.pathCheck = { exists_on_base: false };
+    });
+
+    it("warns when the path is outside the scope root", () => {
+      mocks.pathCheck = { exists_on_base: false, outside_scope: true };
+      renderPanel({ feat: { target_path: "src/x/b.feature", file_path: "src/x/b.feature" } });
+      expect(screen.getByText(/fuori dalla cartella radice/)).toBeInTheDocument();
+      mocks.pathCheck = { exists_on_base: false };
+    });
+
+    describe("subfolder", () => {
+      const ROOT = "src/integration/wisp/features";
+      afterEach(() => {
+        mocks.folders = undefined;
+      });
+
+      it("moves the file to a subfolder of the scope root, keeping its name", async () => {
+        mocks.folders = { root: ROOT, folders: ["", "nodoInviaCarrelloRPT", "nodoInviaRPT"], available: true };
+        renderPanel({ feat: { target_path: null, file_path: `${ROOT}/FEAT_001_FdR3_Pagamento.feature` } });
+        const select = screen.getByLabelText("Sottocartella");
+        expect(select).toHaveValue("");
+        await userEvent.selectOptions(select, "nodoInviaRPT");
+        expect(mocks.mutate).toHaveBeenLastCalledWith(
+          { id: "f1", target_path: `${ROOT}/nodoInviaRPT/FEAT_001_FdR3_Pagamento.feature` },
+          expect.anything(),
+        );
+        expect(screen.getByLabelText("Percorso sul repository")).toHaveValue(
+          `${ROOT}/nodoInviaRPT/FEAT_001_FdR3_Pagamento.feature`,
+        );
+      });
+
+      it("shows a path outside the root as such and a new subfolder typed in the path", () => {
+        mocks.folders = { root: ROOT, folders: [""], available: true };
+        const { unmount } = renderPanel({ feat: { target_path: "src/other/a.feature", file_path: "src/other/a.feature" } });
+        expect(screen.getByLabelText("Sottocartella")).toHaveValue("__outside__");
+        unmount();
+        renderPanel({ feat: { target_path: `${ROOT}/nuova/a.feature`, file_path: `${ROOT}/nuova/a.feature` } });
+        expect(screen.getByLabelText("Sottocartella")).toHaveValue("nuova");
+      });
+
+      it("is hidden when the repository cannot be read or the scope has no root", () => {
+        mocks.folders = { root: ROOT, folders: [], available: false };
+        renderPanel({ feat: { target_path: null, file_path: `${ROOT}/a.feature` } });
+        expect(screen.queryByLabelText("Sottocartella")).not.toBeInTheDocument();
+      });
     });
   });
 });

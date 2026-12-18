@@ -10,6 +10,7 @@ import { useStoredFlag } from "@/lib/stored-flag";
 import { parseJiraIssueKey } from "@/utils/jiraIssue";
 import { GenerateSynopsisButton } from "./GenerateSynopsisButton";
 import { PersonChip } from "./PersonChip";
+import { SubfolderSelect } from "./SubfolderSelect";
 import {
   JIRA_CATEGORY_COLOR,
   JIRA_CATEGORY_LABEL,
@@ -432,9 +433,23 @@ export function FeatureMetaPanel({
               onBlur={savePath}
             />
           </Field>
+          <SubfolderSelect
+            scopeId={feature.scope_id}
+            path={path.trim() || feature.file_path || ""}
+            onChange={(next) => {
+              setPath(next);
+              if (next !== (feature.target_path ?? null)) saveFeature({ target_path: next }, pathEditable);
+            }}
+          />
           {pathCheck.data?.exists_on_base && (
             <p role="note" className="text-[12px]" style={{ color: "var(--warning-ink)" }}>
               Esiste già un file con questo percorso su main.
+            </p>
+          )}
+          {pathCheck.data?.outside_scope && (
+            <p role="note" className="text-[12px]" style={{ color: "var(--warning-ink)" }}>
+              Il percorso è fuori dalla cartella radice dell&apos;ambito: l&apos;hub non riconoscerà il
+              file come suo se perde l&apos;intestazione.
             </p>
           )}
         </div>

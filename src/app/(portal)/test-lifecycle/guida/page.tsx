@@ -124,7 +124,7 @@ function Design() {
           items={[
             <>Nella pagina Test Lifecycle clicca <strong>Gestisci ambiti</strong>.</>,
             <>Inserisci il <strong>codice</strong> (es. <Code>FdR3</Code>): diventa parte dei codici FEAT e dei tag (<Code>@FDR3_001_01</Code>) e non si può più cambiare quando esistono feature.</>,
-            <>Indica la <strong>cartella nel repository</strong> dove andranno i feature file (es. <Code>src/integration/fdr3/feature</Code>). Senza cartella non si può inviare in review.</>,
+            <>Indica la <strong>cartella radice sul repository</strong> dei feature file (es. <Code>src/integration/wisp/features</Code>): comprende le sottocartelle, e ogni feature può stare in una di esse scegliendola in <strong>Sottocartella</strong>, sotto il suo percorso. Senza cartella non si può inviare in review.</>,
             <>Scegli l&apos;<strong>area</strong> (<Code>Core</Code> o <Code>Touchpoint</Code>); il <strong>team owner</strong> va indicato solo se è diverso dall&apos;area.</>,
             <>Collega l&apos;<strong>Epic QA</strong> (scrivi la chiave o incolla il link: quando esci dal campo l&apos;hub la verifica su Jira; oppure clicca <strong>Crea Epic QA</strong>, disponibile dopo il primo salvataggio) e il <strong>componente Jira</strong>: sono i valori di default dei task Jira delle feature.</>,
           ]}
@@ -351,14 +351,21 @@ function TraceabilityTab() {
       <Section title="Tracciabilità dei requisiti">
         <p>
           La sezione <strong>Tracciabilità</strong> collega i requisiti di business (BRD) e di software (SRS) agli
-          scenari di test e ai loro esiti, per <strong>test object</strong>: il componente o l&apos;applicazione sotto
-          test (per esempio POS). Da &quot;Gestisci ambiti&quot; scegli, in{" "}
-          <strong>A quale test object è collegato questo ambito?</strong>, il test object di ogni ambito.
+          scenari di test e ai loro esiti, per <strong>oggetto di tracciabilità</strong> (test object): il componente
+          o l&apos;applicazione sotto test (per esempio FDR3). Il nome è libero e l&apos;oggetto si può creare vuoto, con{" "}
+          <strong>Nuovo oggetto</strong>, prima che esistano feature o risultati.
         </p>
         <p>
-          Più ambiti possono essere collegati allo stesso test object (per esempio uno per gli integration e uno per
-          gli e2e): i loro scenari contano tutti per i requisiti di quel test object, e il tipo di test (API,
-          Integration, E2E) viene dalla feature che li contiene.
+          Nella pagina dell&apos;oggetto, <strong>Ambiti collegati</strong> dice quali ambiti contano: i loro scenari
+          coprono i requisiti, e il tipo di test (API, Integration, E2E) viene dalla feature che li contiene. Più
+          ambiti possono contare per lo stesso oggetto (per esempio uno per gli integration e uno per gli e2e); un
+          ambito conta per un solo oggetto, e collegarlo altrove lo sposta. Lo stesso collegamento si sceglie anche da
+          &quot;Gestisci ambiti&quot;, in <strong>Oggetto di tracciabilità</strong>.
+        </p>
+        <p>
+          <strong>Suite dei risultati</strong> dice da quali suite di test vengono gli esiti (per esempio{" "}
+          <Code>fdr3</Code> e <Code>fdr3-e2e</Code>, come li riportano i risultati): senza suite i requisiti hanno
+          copertura ma non esiti.
         </p>
         <Steps
           items={[

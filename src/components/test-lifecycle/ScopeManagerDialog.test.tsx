@@ -28,10 +28,13 @@ const mocks = vi.hoisted(() => ({
   epicQuery: vi.fn(),
   epic: {} as Record<string, unknown>,
   updateError: null as unknown,
+  createObject: vi.fn(),
+  scopes: undefined as TlScope[] | undefined,
 }));
 
 vi.mock("@/hooks/useTestLifecycle", () => ({
-  useTlScopes: () => ({ data: SCOPES, isLoading: false }),
+  useTlScopes: () => ({ data: mocks.scopes ?? SCOPES, isLoading: false }),
+  useCreateTlTestObject: () => ({ mutate: mocks.createObject, isPending: false, error: null }),
   useTlTestObjects: () => ({ data: TEST_OBJECTS, isLoading: false }),
   useCreateTlScope: () => ({ mutate: mocks.create, reset: vi.fn(), isPending: false, error: null }),
   useUpdateTlScope: () => ({ mutate: mocks.update, reset: vi.fn(), isPending: false, error: mocks.updateError }),
@@ -51,6 +54,8 @@ beforeEach(() => {
     data: { role: "qa_epic", key: "PQ-495", summary: "[QA Epic] Fondo rischi", url: "https://jira.test/browse/PQ-495", verified: true },
   };
   mocks.updateError = null;
+  mocks.createObject.mockReset();
+  mocks.scopes = undefined;
 });
 
 describe("ScopeManagerDialog", () => {
@@ -236,24 +241,24 @@ describe("ScopeManagerDialog", () => {
     expect(screen.getByLabelText("Nome")).toHaveValue("Senza feature");
   });
 
-  it("shows the test object select with the candidate names", async () => {
+  it("offers only traceability objects, plus creating a new one", async () => {
     render(<ScopeManagerDialog open onOpenChange={() => {}} />);
     await userEvent.click(screen.getByRole("button", { name: "Modifica ambito Vuoto" }));
-    const select = screen.getByLabelText("A quale test object è collegato questo ambito?");
+    const select = screen.getByLabelText("Oggetto di tracciabilità");
     const options = Array.from(select.querySelectorAll("option")).map((o) => o.textContent);
-    expect(options).toEqual(["Nessuno", "Fondo rischi", "POS"]);
-    expect(
-      screen.getByText("Più ambiti possono essere collegati allo stesso test object."),
-    ).toBeInTheDocument();
+    // "Fondo rischi" is only a name from the results (no id): not offered
+    expect(options).toEqual([
+      "Nessuno: gli scenari non contano in Tracciabilità",
+      "POS",
+      "+ Nuovo oggetto di tracciabilità…",
+    ]);
+    expect(screen.getByText(/Più ambiti possono contare per lo stesso oggetto/)).toBeInTheDocument();
   });
 
-  it("sends the chosen test object on save", async () => {
+  it("sends the chosen object on save", async () => {
     render(<ScopeManagerDialog open onOpenChange={() => {}} />);
     await userEvent.click(screen.getByRole("button", { name: "Modifica ambito Vuoto" }));
-    await userEvent.selectOptions(
-      screen.getByLabelText("A quale test object è collegato questo ambito?"),
-      "POS",
-    );
+    await userEvent.selectOptions(screen.getByLabelText("Oggetto di tracciabilità"), "POS");
     await userEvent.click(screen.getByRole("button", { name: "Salva" }));
     expect(mocks.update).toHaveBeenCalledWith(
       expect.objectContaining({ id: "s2", test_object: "POS" }),
@@ -261,7 +266,11 @@ describe("ScopeManagerDialog", () => {
     );
   });
 
-  it("shows the current test object and clears it with null", async () => {
+  it("says which other scopes count for the object and links to it", () => {
+    mocks.scopes = [
+      { ...SCOPES[0], test_object_id: "t1", test_object: "POS" },
+      { ...SCOPES[1], test_object_id: "t1", test_object: "POS" },
+    ];
     render(
       <ScopeManagerDialog
         open
@@ -269,7 +278,35 @@ describe("ScopeManagerDialog", () => {
         initialEditScope={{ ...SCOPES[1], test_object_id: "t1", test_object: "POS" }}
       />,
     );
-    const select = screen.getByLabelText("A quale test object è collegato questo ambito?");
+    expect(screen.getByText(/Vi contano anche: Fondo rischi/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Apri in Tracciabilità" })).toHaveAttribute(
+      "href",
+      "/test-lifecycle/tracciabilita/t1",
+    );
+  });
+
+  it("creates a new object inline and selects it", async () => {
+    mocks.createObject.mockImplementation((_data, opts) =>
+      opts.onSuccess({ id: "t5", name: "ODP", scope_count: 0 }),
+    );
+    render(<ScopeManagerDialog open onOpenChange={() => {}} />);
+    await userEvent.click(screen.getByRole("button", { name: "Modifica ambito Vuoto" }));
+    await userEvent.selectOptions(screen.getByLabelText("Oggetto di tracciabilità"), "__new__");
+    await userEvent.type(screen.getByLabelText("Nome del nuovo oggetto di tracciabilità"), "ODP");
+    await userEvent.click(screen.getByRole("button", { name: "Crea" }));
+    expect(mocks.createObject).toHaveBeenCalledWith({ name: "ODP" }, expect.anything());
+    expect(screen.getByLabelText("Oggetto di tracciabilità")).toHaveValue("ODP");
+  });
+
+  it("shows the current object and clears it with null", async () => {
+    render(
+      <ScopeManagerDialog
+        open
+        onOpenChange={() => {}}
+        initialEditScope={{ ...SCOPES[1], test_object_id: "t1", test_object: "POS" }}
+      />,
+    );
+    const select = screen.getByLabelText("Oggetto di tracciabilità");
     expect(select).toHaveValue("POS");
     await userEvent.selectOptions(select, "");
     await userEvent.click(screen.getByRole("button", { name: "Salva" }));
@@ -279,7 +316,7 @@ describe("ScopeManagerDialog", () => {
     );
   });
 
-  it("keeps a linked test object that is not among the candidates anymore", () => {
+  it("keeps a linked object that is not among the candidates anymore", () => {
     render(
       <ScopeManagerDialog
         open
@@ -287,9 +324,14 @@ describe("ScopeManagerDialog", () => {
         initialEditScope={{ ...SCOPES[1], test_object_id: "t9", test_object: "Vecchio" }}
       />,
     );
-    expect(screen.getByLabelText("A quale test object è collegato questo ambito?")).toHaveValue(
-      "Vecchio",
-    );
+    expect(screen.getByLabelText("Oggetto di tracciabilità")).toHaveValue("Vecchio");
+  });
+
+  it("explains that the root folder includes its subfolders", async () => {
+    render(<ScopeManagerDialog open onOpenChange={() => {}} />);
+    await userEvent.click(screen.getByRole("button", { name: "Modifica ambito Vuoto" }));
+    expect(screen.getByLabelText("Cartella radice sul repository")).toBeInTheDocument();
+    expect(screen.getByText(/Comprende le sottocartelle/)).toBeInTheDocument();
   });
 
   it("does not render prefix, initiative or reference environment fields", async () => {

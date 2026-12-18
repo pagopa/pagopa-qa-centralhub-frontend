@@ -47,6 +47,7 @@ import type {
   TlRequirementSyncInfo,
   TlRequirementUpdate,
   TlTraceCard,
+  TlScopeFolders,
   TlTestObject,
   TlReferenceEnv,
   TlTraceDetail,
@@ -135,6 +136,7 @@ export function useUpdateTlScope() {
         qc.invalidateQueries({ queryKey: ["tl", "trace"] }),
         qc.invalidateQueries({ queryKey: ["tl", "features"] }),
         qc.invalidateQueries({ queryKey: ["tl", "feature"] }),
+        qc.invalidateQueries({ queryKey: ["tl", "test-objects"] }),
       ]),
   });
 }
@@ -873,10 +875,10 @@ export function useImportTlGit() {
 
 /** Whether a file already exists at `path` on the base branch (a warning, never a block). */
 export function useTlPathCheck(featureId: string, path: string | null) {
-  return useQuery<{ exists_on_base: boolean }>({
+  return useQuery<{ exists_on_base: boolean; outside_scope?: boolean }>({
     queryKey: ["tl", "path-check", featureId, path],
     queryFn: () =>
-      apiClient<{ exists_on_base: boolean }>(
+      apiClient<{ exists_on_base: boolean; outside_scope?: boolean }>(
         `${BASE}/features/${featureId}/path-check?path=${encodeURIComponent(path ?? "")}`,
       ),
     enabled: !!featureId && !!path,
@@ -985,7 +987,7 @@ export function useTlTraceDetail(testObjectId: string | undefined) {
   });
 }
 
-/** The components under test a scope can be linked to. */
+/** Traceability objects (with `id`) and the names known from the test results (without). */
 export function useTlTestObjects() {
   return useQuery<TlTestObject[]>({
     queryKey: ["tl", "test-objects"],
@@ -993,21 +995,72 @@ export function useTlTestObjects() {
   });
 }
 
-/** Changes the reference environment of a test object, and/or renames or merges it. */
+const invalidateTraceability = (qc: ReturnType<typeof useQueryClient>) =>
+  Promise.all([
+    qc.invalidateQueries({ queryKey: ["tl", "trace"] }),
+    qc.invalidateQueries({ queryKey: ["tl", "scopes"] }),
+    qc.invalidateQueries({ queryKey: ["tl", "test-objects"] }),
+  ]);
+
+/** Creates an empty traceability object: scopes and result suites are linked afterwards. */
+export function useCreateTlTestObject() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (data: { name: string }) =>
+      apiClient<TlTestObject>(`${BASE}/test-objects`, { method: "POST", body: JSON.stringify(data) }),
+    onSuccess: () => invalidateTraceability(qc),
+  });
+}
+
+/** Deletes a traceability object with no scope, requirement nor document. */
+export function useDeleteTlTestObject() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => apiClient<void>(`${BASE}/test-objects/${id}`, { method: "DELETE" }),
+    onSuccess: () => invalidateTraceability(qc),
+  });
+}
+
+/** Test suite names the results carry: the sources a traceability object can take results from. */
+export function useTlResultSuites(enabled = true) {
+  return useQuery<string[]>({
+    queryKey: ["tl", "test-objects", "result-suites"],
+    queryFn: () => apiClient<string[]>(`${BASE}/result-suites`),
+    enabled,
+  });
+}
+
+/** Subfolders of the scope's root folder that hold feature files (read from the repository). */
+export function useTlScopeFolders(scopeId: string | undefined) {
+  return useQuery<TlScopeFolders>({
+    queryKey: ["tl", "scope-folders", scopeId],
+    queryFn: () => apiClient<TlScopeFolders>(`${BASE}/scopes/${scopeId}/folders`),
+    enabled: !!scopeId,
+    staleTime: 60_000,
+  });
+}
+
+/**
+ * Changes the reference environment, the result suites or the name of a traceability object
+ * (a name already used merges the two).
+ */
 export function usePatchTlTestObject() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, ...data }: { id: string; reference_env?: TlReferenceEnv | null; name?: string }) =>
+    mutationFn: ({
+      id,
+      ...data
+    }: {
+      id: string;
+      reference_env?: TlReferenceEnv | null;
+      name?: string;
+      result_sources?: string[];
+    }) =>
       apiClient<TlTestObject>(`${BASE}/test-objects/${id}`, {
         method: "PATCH",
         body: JSON.stringify(data),
       }),
-    onSuccess: () =>
-      Promise.all([
-        qc.invalidateQueries({ queryKey: ["tl", "trace"] }),
-        qc.invalidateQueries({ queryKey: ["tl", "scopes"] }),
-        qc.invalidateQueries({ queryKey: ["tl", "test-objects"] }),
-      ]),
+    onSuccess: () => invalidateTraceability(qc),
   });
 }
 

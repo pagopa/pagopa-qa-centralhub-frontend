@@ -127,7 +127,9 @@ describe("test lifecycle guide", () => {
     render(<Page />);
     await userEvent.click(screen.getByRole("tab", { name: "Tracciabilità" }));
     const overview = screen.getByRole("heading", { level: 2, name: "Tracciabilità dei requisiti" }).closest("section") ?? document.body;
-    expect(overview).toHaveTextContent("A quale test object è collegato questo ambito?");
+    expect(overview).toHaveTextContent("Oggetto di tracciabilità");
+    expect(overview).toHaveTextContent("Ambiti collegati");
+    expect(overview).toHaveTextContent("Suite dei risultati");
     expect(overview).toHaveTextContent(/e2e/i);
     expect(overview).toHaveTextContent(/iniziativ[ae] .* document/i);
     expect(overview).not.toHaveTextContent(/prefisso requisiti/i);
