@@ -5,6 +5,7 @@ import { EyeOff, Info, Search } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import type { EaArea, EaLiveEnv, EaNode, EaProduct } from "@/types/ea";
 import { useEaKb, useEaLive, useEaSyncStatus } from "@/hooks/useEaMap";
+import { useEaApimEnabled } from "@/hooks/useEaApim";
 import { usePermissions } from "@/hooks/usePermissions";
 import {
   KIND_BADGE,
@@ -28,6 +29,7 @@ import { EaDataLake } from "./EaDataLake";
 import { EaFlows } from "./EaFlows";
 import { EaGuide } from "./EaGuide";
 import { EaInfra } from "./EaInfra";
+import { EaApim } from "./EaApim";
 import { EaImpact } from "./EaImpact";
 import { EaNodeDrawer } from "./EaNodeDrawer";
 import { EaQaMatrix } from "./EaQaMatrix";
@@ -41,6 +43,7 @@ const TABS: [EaView, string][] = [
   ["map", "Architettura"],
   ["datalake", "Data Lake"],
   ["infra", "Infrastruttura"],
+  ["apim", "APIM"],
   ["flows", "Flussi"],
   ["impact", "Impatto"],
   ["qa", "Matrice QA"],
@@ -253,6 +256,7 @@ export function EaMapView() {
   );
   const { can } = usePermissions();
   const canReview = can("review:ea_map");
+  const apimOn = useEaApimEnabled();
   const openChanges = useEaSyncStatus().data?.open_changes ?? 0;
 
   const navigate = useCallback((r: EaRoute) => {
@@ -351,7 +355,7 @@ export function EaMapView() {
       {highlightStyle && <style>{highlightStyle}</style>}
       <div className={s.toolbar}>
         <div className={s.tabs} role="tablist" aria-label="Viste della mappa">
-          {TABS.filter(([v]) => v !== "review" || canReview).map(([v, l]) => (
+          {TABS.filter(([v]) => (v !== "review" || canReview) && (v !== "apim" || apimOn)).map(([v, l]) => (
             <button key={v} type="button" role="tab" className={s.tab} aria-selected={route.view === v}
               onClick={() => navigate({ view: v, nodeId: null })}>
               {l}
@@ -392,6 +396,19 @@ export function EaMapView() {
           openNode={openNode}
         />
       )}
+      {route.view === "apim" &&
+        (apimOn ? (
+          <EaApim
+            g={g}
+            selected={route.nodeId}
+            onSelect={(id) => navigate({ view: "apim", nodeId: id })}
+            openNode={openNode}
+          />
+        ) : (
+          <div role="status" className="rounded-lg border border-border bg-surface px-4 py-6 text-sm text-text-dim">
+            La mappa APIM non è attiva. Un superadmin può attivarla da Settings Utenti → Funzionalità.
+          </div>
+        ))}
       {route.view === "flows" && (
         <EaFlows
           g={g}
@@ -414,6 +431,7 @@ export function EaMapView() {
           onOpen={openNode}
           goTo={goTo}
           onInfra={(id) => navigate({ view: "infra", nodeId: id })}
+          onApim={apimOn ? (id) => navigate({ view: "apim", nodeId: id }) : undefined}
         />
       )}
       {highlight && (
