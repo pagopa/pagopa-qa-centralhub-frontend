@@ -11,6 +11,7 @@ const TOC: [string, string][] = [
   ["viste", "Le viste"],
   ["analisi", "Funzioni di analisi"],
   ["infra", "Infrastruttura"],
+  ["apim", "APIM"],
   ["modello", "Il modello dei dati"],
   ["fonti", "Fonti e acquisizione"],
   ["relazioni", "Come nascono i legami"],
@@ -229,6 +230,21 @@ export function EaGuide({ g, goTo }: { g: EaGraph; goTo: (id: string | null) => 
             <h3>Dati sensibili</h3>
             <p>Subscription, tenant, GUID e indirizzi IP non vengono salvati: dei tfvars si tengono solo i nomi calcolati e ogni testo passa da
               un filtro che li maschera. Delle impostazioni delle app si leggono solo i nomi delle chiavi, mai i valori.</p>
+          </Sec>
+
+          <Sec id="apim" title="APIM">
+            <p>La vista <b>APIM</b> è una funzionalità a parte, attivabile da un superadmin (Settings Utenti → Funzionalità): finché è
+              spenta il tab non compare. Mostra come le richieste entrano da API Management e arrivano ai servizi, per ambiente: a
+              sinistra i <b>prodotti</b> APIM, al centro le <b>API</b>, a destra i <b>servizi a valle</b> (microservizi AKS, Function,
+              App Service, storage, sistemi esterni). Passando su un nodo si accende il suo percorso; cliccandolo si apre la scheda, con
+              il file Terraform, le policy, i backend e i componenti della mappa che espongono l&apos;API.</p>
+            <p>I dati vengono dal <b>codice</b>: il Terraform di <span className={s.mono}>pagopa-infra</span> e dei repository dei
+              componenti (API, prodotti, policy, backend) e i values Helm, che confermano l&apos;ingress dei microservizi. Si aggiorna
+              ogni lunedì e su richiesta (&quot;Aggiorna codice&quot;). Dove è attivo, ogni giorno si legge anche la configurazione
+              <b> deployata</b> dei tre APIM, in sola lettura: le etichette Terraform, Helm e Live dicono da dove viene ogni elemento, il
+              bordo tratteggiato indica ciò che esiste solo nel live e il quadratino giallo una differenza tra codice e live. IP e
+              identificativi sono mascherati; i valori segreti non vengono letti. La logica di estrazione nasce dallo strumento
+              apim-map di un collega del team.</p>
           </Sec>
 
           <Sec id="modello" title="Il modello dei dati">

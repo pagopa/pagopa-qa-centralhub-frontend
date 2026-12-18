@@ -6,6 +6,7 @@ import type { EaArea, EaComponent, EaNode } from "@/types/ea";
 import { DataLakeFeeds, DataLakeProduced, DatasetBody } from "./EaDatasetBody";
 import { Gate } from "@/lib/permissions";
 import { useEaNodeDetail } from "@/hooks/useEaMap";
+import { useEaApimComponent } from "@/hooks/useEaApim";
 import { infraType } from "@/lib/ea-map/infraIcons";
 import { productOf, shortName, type EaGraph } from "@/lib/ea-map/graph";
 import { EaNodeDialog, EaQaDialog } from "./EaEditDialogs";
@@ -162,6 +163,32 @@ function InfraLinks({ nodeId, onInfra }: { nodeId: string; onInfra?: (id: string
   );
 }
 
+/** APIs exposed by the component on the APIM: opens them in the APIM view (only when that feature is on). */
+function ApimLinks({ nodeId, onApim }: { nodeId: string; onApim?: (id: string) => void }) {
+  const { data } = useEaApimComponent(nodeId, !!onApim);
+  if (!onApim || !data?.length) return null;
+  const byApi = new Map<string, { label: string; envs: string[] }>();
+  for (const a of data) {
+    const e = byApi.get(a.id);
+    if (e) e.envs.push(a.env);
+    else byApi.set(a.id, { label: `/${a.path ?? ""}${a.ver ? ` · ${a.ver}` : ""}`, envs: [a.env] });
+  }
+  return (
+    <section className={s.dbSec}>
+      <h4>Esposto da APIM</h4>
+      <div className={s.meta}>
+        {[...byApi].slice(0, 40).map(([id, a]) => (
+          <button key={id} type="button" className={cx(s.btn, s.btnGhost)} title={`${id} · ${a.envs.join(", ")}`}
+            onClick={() => onApim(`a:${id}`)}>
+            {a.label}
+          </button>
+        ))}
+        {byApi.size > 40 && <span className={s.no}>e altre {byApi.size - 40}</span>}
+      </div>
+    </section>
+  );
+}
+
 function OtherBody({ g, n, onOpen, onInfra }: { g: EaGraph; n: EaNode; onOpen: (id: string) => void; onInfra?: (id: string) => void }) {
   return (
     <>
@@ -180,6 +207,7 @@ export function EaNodeDrawer({
   onOpen,
   goTo,
   onInfra,
+  onApim,
 }: {
   g: EaGraph;
   node: EaNode;
@@ -188,6 +216,8 @@ export function EaNodeDrawer({
   goTo: (id: string) => void;
   /** opens an infrastructure resource in the Infrastruttura view */
   onInfra?: (id: string) => void;
+  /** opens an API in the APIM view; omitted when that feature is off */
+  onApim?: (id: string) => void;
 }) {
   const closeRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -238,6 +268,7 @@ export function EaNodeDrawer({
             <>
               <ComponentBody g={g} c={node} onOpen={onOpen} goTo={goTo} />
               <InfraLinks nodeId={node.id} onInfra={onInfra} />
+              <ApimLinks nodeId={node.id} onApim={onApim} />
             </>
           ) : node.type === "dataset" ? (
             <DatasetBody g={g} d={node} onOpen={onOpen} />
