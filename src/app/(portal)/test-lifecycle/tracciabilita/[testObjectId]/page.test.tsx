@@ -19,7 +19,6 @@ const mocks = vi.hoisted(() => ({
   removeObject: vi.fn(),
   push: vi.fn(),
   scopes: [] as unknown[],
-  suites: [] as string[],
 }));
 
 vi.mock("next/navigation", () => ({
@@ -34,7 +33,6 @@ vi.mock("@/hooks/useTestLifecycle", () => ({
   },
   usePatchTlTestObject: () => ({ mutate: mocks.patch, isPending: false, ...mocks.patchState }),
   useTlScopes: () => ({ data: mocks.scopes }),
-  useTlResultSuites: () => ({ data: mocks.suites }),
   useUpdateTlScope: () => ({ mutate: mocks.updateScope, isPending: false }),
   useDeleteTlTestObject: () => ({ mutate: mocks.removeObject, isPending: false }),
   useSyncTlDocument: () => ({ mutateAsync: mocks.sync, isPending: false }),
@@ -65,7 +63,6 @@ beforeEach(() => {
   mocks.removeObject.mockReset();
   mocks.push.mockReset();
   mocks.scopes = [];
-  mocks.suites = [];
 });
 
 describe("traceability detail page", () => {
@@ -328,18 +325,25 @@ describe("traceability detail page", () => {
     expect(mocks.updateScope).toHaveBeenLastCalledWith({ id: "s2", test_object: null }, expect.anything());
   });
 
-  it("adds and removes the suites the results come from", async () => {
-    mocks.suites = ["pos", "pos-e2e"];
-    mocks.state = { data: { ...DETAIL, result_sources: ["pos"] }, isLoading: false, isError: false };
+  it("says which suite the results of each linked scope come from", () => {
+    mocks.state = {
+      data: {
+        ...DETAIL,
+        contributing_scopes: [
+          { id: "s1", code: "FDR3", name: "FDR3", result_suite: "fdr3", has_results: true },
+          { id: "s2", code: "FDR3E2E", name: "FDR3 e2e", result_suite: "fdr3-e2e", has_results: false },
+          { id: "s3", code: "X", name: "Senza cartella", result_suite: null, has_results: false },
+        ],
+      },
+      isLoading: false,
+      isError: false,
+    };
     render(<Page />);
-    expect(screen.getByRole("list", { name: "Suite dei risultati" })).toHaveTextContent("pos");
-    await userEvent.selectOptions(screen.getByLabelText("Suite dei risultati: aggiungi"), "pos-e2e");
-    expect(mocks.patch).toHaveBeenLastCalledWith(
-      { id: "t1", result_sources: ["pos", "pos-e2e"] },
-      expect.anything(),
-    );
-    await userEvent.click(screen.getByRole("button", { name: "Rimuovi pos" }));
-    expect(mocks.patch).toHaveBeenLastCalledWith({ id: "t1", result_sources: [] }, expect.anything());
+    const line = screen.getByText(/Esiti da:/).closest("p");
+    expect(line).toHaveTextContent("FDR3: fdr3");
+    expect(line).toHaveTextContent("FDR3 e2e: fdr3-e2e (ancora nessun risultato)");
+    expect(line).toHaveTextContent("Senza cartella: nessuna suite (manca la cartella radice)");
+    expect(screen.queryByText("Suite dei risultati")).toBeNull();
   });
 
   it("offers to delete an empty object and hides the editing without permission", async () => {

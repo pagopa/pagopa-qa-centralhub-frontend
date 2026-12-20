@@ -16,10 +16,6 @@ const SCOPES: TlScope[] = [
   },
 ];
 
-const TEST_OBJECTS = [
-  { id: "t1", name: "POS", scope_count: 1 },
-  { id: null, name: "Fondo rischi", scope_count: 0 },
-];
 
 const mocks = vi.hoisted(() => ({
   create: vi.fn(),
@@ -28,14 +24,11 @@ const mocks = vi.hoisted(() => ({
   epicQuery: vi.fn(),
   epic: {} as Record<string, unknown>,
   updateError: null as unknown,
-  createObject: vi.fn(),
   scopes: undefined as TlScope[] | undefined,
 }));
 
 vi.mock("@/hooks/useTestLifecycle", () => ({
   useTlScopes: () => ({ data: mocks.scopes ?? SCOPES, isLoading: false }),
-  useCreateTlTestObject: () => ({ mutate: mocks.createObject, isPending: false, error: null }),
-  useTlTestObjects: () => ({ data: TEST_OBJECTS, isLoading: false }),
   useCreateTlScope: () => ({ mutate: mocks.create, reset: vi.fn(), isPending: false, error: null }),
   useUpdateTlScope: () => ({ mutate: mocks.update, reset: vi.fn(), isPending: false, error: mocks.updateError }),
   useCreateTlScopeEpic: () => ({ mutateAsync: mocks.createEpic, isPending: false }),
@@ -54,7 +47,6 @@ beforeEach(() => {
     data: { role: "qa_epic", key: "PQ-495", summary: "[QA Epic] Fondo rischi", url: "https://jira.test/browse/PQ-495", verified: true },
   };
   mocks.updateError = null;
-  mocks.createObject.mockReset();
   mocks.scopes = undefined;
 });
 
@@ -241,90 +233,34 @@ describe("ScopeManagerDialog", () => {
     expect(screen.getByLabelText("Nome")).toHaveValue("Senza feature");
   });
 
-  it("offers only traceability objects, plus creating a new one", async () => {
-    render(<ScopeManagerDialog open onOpenChange={() => {}} />);
-    await userEvent.click(screen.getByRole("button", { name: "Modifica ambito Vuoto" }));
-    const select = screen.getByLabelText("Oggetto di tracciabilità");
-    const options = Array.from(select.querySelectorAll("option")).map((o) => o.textContent);
-    // "Fondo rischi" is only a name from the results (no id): not offered
-    expect(options).toEqual([
-      "Nessuno: gli scenari non contano in Tracciabilità",
-      "POS",
-      "+ Nuovo oggetto di tracciabilità…",
-    ]);
-    expect(screen.getByText(/Più ambiti possono contare per lo stesso oggetto/)).toBeInTheDocument();
-  });
-
-  it("sends the chosen object on save", async () => {
-    render(<ScopeManagerDialog open onOpenChange={() => {}} />);
-    await userEvent.click(screen.getByRole("button", { name: "Modifica ambito Vuoto" }));
-    await userEvent.selectOptions(screen.getByLabelText("Oggetto di tracciabilità"), "POS");
-    await userEvent.click(screen.getByRole("button", { name: "Salva" }));
-    expect(mocks.update).toHaveBeenCalledWith(
-      expect.objectContaining({ id: "s2", test_object: "POS" }),
-      expect.anything(),
-    );
-  });
-
-  it("says which other scopes count for the object and links to it", () => {
-    mocks.scopes = [
-      { ...SCOPES[0], test_object_id: "t1", test_object: "POS" },
-      { ...SCOPES[1], test_object_id: "t1", test_object: "POS" },
-    ];
-    render(
-      <ScopeManagerDialog
-        open
-        onOpenChange={() => {}}
-        initialEditScope={{ ...SCOPES[1], test_object_id: "t1", test_object: "POS" }}
-      />,
-    );
-    expect(screen.getByText(/Vi contano anche: Fondo rischi/)).toBeInTheDocument();
+  it("shows the traceability object of a linked scope read-only, with a link to it", () => {
+    mocks.scopes = [{ ...SCOPES[1], test_object_id: "t1", test_object: "POS" }];
+    render(<ScopeManagerDialog open onOpenChange={() => {}} initialEditScope={mocks.scopes[0]} />);
+    expect(screen.getByText(/coprono i requisiti di/)).toHaveTextContent("POS");
     expect(screen.getByRole("link", { name: "Apri in Tracciabilità" })).toHaveAttribute(
       "href",
       "/test-lifecycle/tracciabilita/t1",
     );
+    expect(screen.queryByRole("combobox", { name: /tracciabilità/i })).toBeNull();
   });
 
-  it("creates a new object inline and selects it", async () => {
-    mocks.createObject.mockImplementation((_data, opts) =>
-      opts.onSuccess({ id: "t5", name: "ODP", scope_count: 0 }),
-    );
+  it("points an unlinked scope to Tracciabilità and never sends the link on save", async () => {
     render(<ScopeManagerDialog open onOpenChange={() => {}} />);
     await userEvent.click(screen.getByRole("button", { name: "Modifica ambito Vuoto" }));
-    await userEvent.selectOptions(screen.getByLabelText("Oggetto di tracciabilità"), "__new__");
-    await userEvent.type(screen.getByLabelText("Nome del nuovo oggetto di tracciabilità"), "ODP");
-    await userEvent.click(screen.getByRole("button", { name: "Crea" }));
-    expect(mocks.createObject).toHaveBeenCalledWith({ name: "ODP" }, expect.anything());
-    expect(screen.getByLabelText("Oggetto di tracciabilità")).toHaveValue("ODP");
-  });
-
-  it("shows the current object and clears it with null", async () => {
-    render(
-      <ScopeManagerDialog
-        open
-        onOpenChange={() => {}}
-        initialEditScope={{ ...SCOPES[1], test_object_id: "t1", test_object: "POS" }}
-      />,
-    );
-    const select = screen.getByLabelText("Oggetto di tracciabilità");
-    expect(select).toHaveValue("POS");
-    await userEvent.selectOptions(select, "");
+    expect(screen.getByText(/Non collegato a un oggetto di tracciabilità/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Tracciabilità" })).toHaveAttribute("href", "/test-lifecycle/tracciabilita");
     await userEvent.click(screen.getByRole("button", { name: "Salva" }));
     expect(mocks.update).toHaveBeenCalledWith(
-      expect.objectContaining({ test_object: null }),
+      expect.not.objectContaining({ test_object: expect.anything() }),
       expect.anything(),
     );
+    expect(mocks.update.mock.calls[0][0]).not.toHaveProperty("test_object");
   });
 
-  it("keeps a linked object that is not among the candidates anymore", () => {
-    render(
-      <ScopeManagerDialog
-        open
-        onOpenChange={() => {}}
-        initialEditScope={{ ...SCOPES[1], test_object_id: "t9", test_object: "Vecchio" }}
-      />,
-    );
-    expect(screen.getByLabelText("Oggetto di tracciabilità")).toHaveValue("Vecchio");
+  it("shows nothing about traceability on a new scope", async () => {
+    render(<ScopeManagerDialog open onOpenChange={() => {}} />);
+    await userEvent.click(screen.getByRole("button", { name: "Nuovo ambito" }));
+    expect(screen.queryByText(/oggetto di tracciabilità/)).toBeNull();
   });
 
   it("explains that the root folder includes its subfolders", async () => {

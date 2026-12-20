@@ -2,6 +2,7 @@
 
 import { X } from "lucide-react";
 import { SELECT_CLASS } from "@/components/ui/formStyles";
+import { ScopeBadge } from "./ScopeBadge";
 
 export interface TagOption {
   value: string;
@@ -11,8 +12,8 @@ export interface TagOption {
 }
 
 /**
- * Multiple choice shown as tags: each chosen value is a chip with its own ×, the others are
- * offered by a select that adds the one picked.
+ * Multiple choice shown as tags: each chosen value is an accent chip with its own ×, the others
+ * are offered by a select that adds the one picked.
  */
 export function TagPicker({
   id,
@@ -58,21 +59,19 @@ export function TagPicker({
         {selected.map((value) => {
           const text = byValue.get(value)?.label ?? value;
           return (
-            <li
-              key={value}
-              className="flex items-center gap-1 rounded-full border border-border bg-subtle py-[2px] pl-3 pr-1 text-[12px] text-text"
-            >
-              {text}
-              <button
-                type="button"
-                className="grid h-5 w-5 place-items-center rounded-full text-text-muted hover:bg-hover hover:text-text disabled:opacity-40"
-                aria-label={`Rimuovi ${text}`}
-                title={`Rimuovi ${text}`}
-                disabled={disabled}
-                onClick={() => onRemove(value)}
-              >
-                <X size={12} aria-hidden />
-              </button>
+            <li key={value} className="flex max-w-full">
+              <ScopeBadge label={text}>
+                <button
+                  type="button"
+                  className="grid h-5 w-5 place-items-center rounded-full hover:bg-[var(--accent)] hover:text-[var(--accent-fg)] disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-[var(--accent)]"
+                  aria-label={`Rimuovi ${text}`}
+                  title={`Rimuovi ${text}`}
+                  disabled={disabled}
+                  onClick={() => onRemove(value)}
+                >
+                  <X size={12} aria-hidden />
+                </button>
+              </ScopeBadge>
             </li>
           );
         })}

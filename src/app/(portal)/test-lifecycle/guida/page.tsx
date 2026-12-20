@@ -356,16 +356,17 @@ function TraceabilityTab() {
           <strong>Nuovo oggetto</strong>, prima che esistano feature o risultati.
         </p>
         <p>
-          Nella pagina dell&apos;oggetto, <strong>Ambiti collegati</strong> dice quali ambiti contano: i loro scenari
-          coprono i requisiti, e il tipo di test (API, Integration, E2E) viene dalla feature che li contiene. Più
-          ambiti possono contare per lo stesso oggetto (per esempio uno per gli integration e uno per gli e2e); un
-          ambito conta per un solo oggetto, e collegarlo altrove lo sposta. Lo stesso collegamento si sceglie anche da
-          &quot;Gestisci ambiti&quot;, in <strong>Oggetto di tracciabilità</strong>.
+          I requisiti vengono dai documenti dell&apos;oggetto. Nella pagina dell&apos;oggetto,{" "}
+          <strong>Ambiti collegati</strong> dice quali ambiti li coprono: i loro scenari portano i tag dei
+          requisiti, e il tipo di test (API, Integration, E2E) viene dalla feature che li contiene. Più ambiti
+          possono coprire lo stesso oggetto (per esempio uno per gli integration e uno per gli e2e); un ambito
+          appartiene a un solo oggetto, e collegarlo altrove lo sposta. Il collegamento si gestisce solo da qui:
+          &quot;Gestisci ambiti&quot; lo mostra e porta all&apos;oggetto.
         </p>
         <p>
-          <strong>Suite dei risultati</strong> dice da quali suite di test vengono gli esiti (per esempio{" "}
-          <Code>fdr3</Code> e <Code>fdr3-e2e</Code>, come li riportano i risultati): senza suite i requisiti hanno
-          copertura ma non esiti.
+          Gli esiti vengono dalle suite degli ambiti collegati, ricavate dalla loro cartella radice: per esempio{" "}
+          <Code>src/integration/fdr3/features</Code> dà la suite <Code>fdr3</Code>. Un ambito senza cartella radice
+          non porta esiti; la pagina dell&apos;oggetto mostra, in <strong>Esiti da</strong>, la suite di ogni ambito.
         </p>
         <Steps
           items={[
