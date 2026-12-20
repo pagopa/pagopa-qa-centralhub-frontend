@@ -18,7 +18,7 @@ import {
   SECONDARY_BUTTON_CLASS,
   SELECT_CLASS,
 } from "@/components/ui/formStyles";
-import { useCreateTlScope, useTlScopes, useTlTestObjects, useUpdateTlScope } from "@/hooks/useTestLifecycle";
+import { useCreateTlScope, useTlScopes, useUpdateTlScope } from "@/hooks/useTestLifecycle";
 import {
   apiErrorBlocked,
   apiErrorCode,
@@ -27,7 +27,6 @@ import {
   validationMessages,
 } from "@/lib/test-lifecycle";
 import { QaEpicPicker } from "./QaEpicPicker";
-import { NewTraceObjectForm } from "./trace/NewTraceObjectForm";
 import type { TlScope } from "@/types/test-lifecycle";
 
 const CODE_PATTERN = /^[A-Za-z][A-Za-z0-9]{1,19}$/;
@@ -41,12 +40,10 @@ interface FormState {
   owner_team: string;
   jira_qa_epic_key: string;
   jira_component: string;
-  test_object: string;
 }
 
 const EMPTY: FormState = {
   code: "", name: "", area: "", repo_folder: "", owner_team: "", jira_qa_epic_key: "", jira_component: "",
-  test_object: "",
 };
 
 const EPIC_ERRORS = new Set(["jira_not_an_epic", "jira_issue_not_found"]);
@@ -62,7 +59,6 @@ function toForm(scope: TlScope): FormState {
     owner_team: scope.owner_team && scope.owner_team !== scope.area ? scope.owner_team : "",
     jira_qa_epic_key: scope.jira_qa_epic_key ?? "",
     jira_component: scope.jira_component ?? "",
-    test_object: scope.test_object ?? "",
   };
 }
 
@@ -82,7 +78,6 @@ export function ScopeManagerDialog({
   initialEditScope?: TlScope;
 }) {
   const { data: scopes, isLoading } = useTlScopes();
-  const { data: testObjects } = useTlTestObjects();
   const createScope = useCreateTlScope();
   const updateScope = useUpdateTlScope();
 
@@ -95,26 +90,15 @@ export function ScopeManagerDialog({
   const hasFeatures = editing !== null && editing !== "new" && editing.feature_count > 0;
   const codeValid = CODE_PATTERN.test(form.code.trim());
   const canSubmit = !!form.name.trim() && codeValid && !!form.area && !isPending;
-  // only traceability objects (with an id); the current value stays selectable even if it is
-  // not one any more
-  const traceObjects = (testObjects ?? []).filter((o) => o.id);
-  const testObjectNames = Array.from(
-    new Set([...traceObjects.map((o) => o.name), ...(form.test_object ? [form.test_object] : [])]),
-  ).sort((a, b) => a.localeCompare(b));
-  const [creatingObject, setCreatingObject] = useState(false);
-  const chosenObject = traceObjects.find((o) => o.name.toLowerCase() === form.test_object.toLowerCase());
-  const editingId = editing !== null && editing !== "new" ? editing.id : null;
-  // the other scopes whose scenarios count for the same object
-  const siblings = chosenObject
-    ? (scopes ?? []).filter((s) => s.test_object_id === chosenObject.id && s.id !== editingId)
-    : [];
+  // the link to a traceability object is edited from the object's page: here it is only shown
+  const editedScope =
+    editing !== null && editing !== "new" ? ((scopes ?? []).find((s) => s.id === editing.id) ?? editing) : null;
   const blocked = apiErrorBlocked(mutation.error);
 
   const startEdit = (target: TlScope | "new") => {
     createScope.reset();
     updateScope.reset();
     setForm(target === "new" ? EMPTY : toForm(target));
-    setCreatingObject(false);
     setEditing(target);
   };
 
@@ -133,7 +117,6 @@ export function ScopeManagerDialog({
       owner_team: nullable(form.owner_team),
       jira_qa_epic_key: nullable(form.jira_qa_epic_key)?.toUpperCase() ?? null,
       jira_component: nullable(form.jira_component),
-      test_object: nullable(form.test_object),
     };
     if (editing === "new") {
       createScope.mutate({ code: form.code.trim(), ...common }, done);
@@ -283,58 +266,27 @@ export function ScopeManagerDialog({
               Componente Jira
               <input className={INPUT_CLASS} value={form.jira_component} onChange={set("jira_component")} placeholder="Es. FDR" />
             </label>
-            <fieldset className="flex flex-col gap-2 rounded-[var(--radius-sm)] border border-border bg-subtle p-3">
-              <legend className="px-1 font-mono text-[11px] uppercase text-text-muted">Tracciabilità</legend>
-              <label htmlFor="tl-scope-test-object" className="text-[13px] text-text">
-                Oggetto di tracciabilità
-              </label>
-              <select
-                id="tl-scope-test-object"
-                className={INPUT_CLASS}
-                value={creatingObject ? "__new__" : form.test_object}
-                onChange={(e) => {
-                  if (e.target.value === "__new__") {
-                    setCreatingObject(true);
-                    return;
-                  }
-                  setCreatingObject(false);
-                  setForm((prev) => ({ ...prev, test_object: e.target.value }));
-                }}
-              >
-                <option value="">Nessuno: gli scenari non contano in Tracciabilità</option>
-                {testObjectNames.map((name) => (
-                  <option key={name} value={name}>
-                    {name}
-                  </option>
-                ))}
-                <option value="__new__">+ Nuovo oggetto di tracciabilità…</option>
-              </select>
-              {creatingObject && (
-                <NewTraceObjectForm
-                  onCreated={(created) => {
-                    setCreatingObject(false);
-                    setForm((prev) => ({ ...prev, test_object: created.name }));
-                  }}
-                  onCancel={() => setCreatingObject(false)}
-                />
-              )}
-              <span className="text-[12px] text-text-dim">
-                {chosenObject ? (
-                  <>
-                    Gli scenari di questo ambito contano per la copertura dei requisiti di{" "}
-                    <strong>{chosenObject.name}</strong>.{" "}
-                    {siblings.length > 0
-                      ? `Vi contano anche: ${siblings.map((s) => s.name).join(", ")}. `
-                      : ""}
-                    <Link href={`/test-lifecycle/tracciabilita/${chosenObject.id}`} className="underline">
+            {editedScope && (
+              <div className="flex flex-col gap-1 rounded-[var(--radius-sm)] border border-border bg-subtle p-3 text-[12px] text-text-dim">
+                <span className="font-mono text-[11px] uppercase text-text-muted">Tracciabilità</span>
+                {editedScope.test_object && editedScope.test_object_id ? (
+                  <span>
+                    Gli scenari di questo ambito coprono i requisiti di <strong>{editedScope.test_object}</strong>.{" "}
+                    <Link href={`/test-lifecycle/tracciabilita/${editedScope.test_object_id}`} className="underline">
                       Apri in Tracciabilità
                     </Link>
-                  </>
+                  </span>
                 ) : (
-                  "Collega l'ambito a un oggetto di tracciabilità per far contare i suoi scenari nella copertura dei requisiti. Più ambiti possono contare per lo stesso oggetto."
+                  <span>
+                    Non collegato a un oggetto di tracciabilità: collegalo dalla pagina dell&apos;oggetto, in{" "}
+                    <Link href="/test-lifecycle/tracciabilita" className="underline">
+                      Tracciabilità
+                    </Link>
+                    .
+                  </span>
                 )}
-              </span>
-            </fieldset>
+              </div>
+            )}
             {errorText && (
               <p role="alert" className="text-danger text-[13px]">{errorText}</p>
             )}

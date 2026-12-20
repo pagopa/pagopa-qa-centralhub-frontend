@@ -17,6 +17,28 @@ describe("TraceCard", () => {
     expect(screen.queryByText("Da rivedere")).toBeNull();
   });
 
+  it("shows the linked scopes as badges", () => {
+    render(
+      <TraceCard
+        card={{
+          ...CARD,
+          contributing_scopes: [
+            { id: "s1", code: "POS", name: "POS" },
+            { id: "s2", code: "POSE2E", name: "POS e2e" },
+          ],
+        }}
+      />,
+    );
+    const scopes = screen.getByRole("list", { name: "Ambiti collegati" });
+    expect(scopes).toHaveTextContent("POS");
+    expect(scopes).toHaveTextContent("POS e2e");
+  });
+
+  it("shows no scope badge without linked scopes", () => {
+    render(<TraceCard card={CARD} />);
+    expect(screen.queryByRole("list", { name: "Ambiti collegati" })).toBeNull();
+  });
+
   it("shows a chip per initiative, collapsing the rest after three", () => {
     render(<TraceCard card={{ ...CARD, initiatives: ["PFM-1", "PFM-2", "PFM-3", "PFM-4", "PFM-5"] }} />);
     expect(screen.getByText("PFM-3")).toBeInTheDocument();

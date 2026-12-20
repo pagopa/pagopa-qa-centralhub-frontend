@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { TlTraceCard } from "@/types/test-lifecycle";
 import { ReadinessRing } from "./ReadinessRing";
+import { ScopeBadge } from "./ScopeBadge";
 import { TestTypeChips } from "./TestTypeChips";
 
 export function TraceCard({ card }: { card: TlTraceCard }) {
@@ -27,6 +28,15 @@ export function TraceCard({ card }: { card: TlTraceCard }) {
           </span>
         </div>
       </div>
+      {(card.contributing_scopes ?? []).length > 0 && (
+        <ul aria-label="Ambiti collegati" className="flex flex-wrap gap-1.5">
+          {(card.contributing_scopes ?? []).map((s) => (
+            <li key={s.id} className="flex max-w-full">
+              <ScopeBadge label={s.name} title={s.code} />
+            </li>
+          ))}
+        </ul>
+      )}
       <TestTypeChips counts={card.test_types} />
       {needsLook && (
         <div className="flex flex-wrap items-center gap-2 text-[12px]">

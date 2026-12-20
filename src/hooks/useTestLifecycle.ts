@@ -1002,7 +1002,7 @@ const invalidateTraceability = (qc: ReturnType<typeof useQueryClient>) =>
     qc.invalidateQueries({ queryKey: ["tl", "test-objects"] }),
   ]);
 
-/** Creates an empty traceability object: scopes and result suites are linked afterwards. */
+/** Creates an empty traceability object: its scopes are linked afterwards. */
 export function useCreateTlTestObject() {
   const qc = useQueryClient();
   return useMutation({
@@ -1021,15 +1021,6 @@ export function useDeleteTlTestObject() {
   });
 }
 
-/** Test suite names the results carry: the sources a traceability object can take results from. */
-export function useTlResultSuites(enabled = true) {
-  return useQuery<string[]>({
-    queryKey: ["tl", "test-objects", "result-suites"],
-    queryFn: () => apiClient<string[]>(`${BASE}/result-suites`),
-    enabled,
-  });
-}
-
 /** Subfolders of the scope's root folder that hold feature files (read from the repository). */
 export function useTlScopeFolders(scopeId: string | undefined) {
   return useQuery<TlScopeFolders>({
@@ -1040,10 +1031,7 @@ export function useTlScopeFolders(scopeId: string | undefined) {
   });
 }
 
-/**
- * Changes the reference environment, the result suites or the name of a traceability object
- * (a name already used merges the two).
- */
+/** Changes the reference environment or the name of a traceability object (a name already used merges the two). */
 export function usePatchTlTestObject() {
   const qc = useQueryClient();
   return useMutation({
@@ -1054,7 +1042,6 @@ export function usePatchTlTestObject() {
       id: string;
       reference_env?: TlReferenceEnv | null;
       name?: string;
-      result_sources?: string[];
     }) =>
       apiClient<TlTestObject>(`${BASE}/test-objects/${id}`, {
         method: "PATCH",

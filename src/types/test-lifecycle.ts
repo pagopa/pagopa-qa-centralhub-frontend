@@ -782,16 +782,14 @@ export type TlReferenceEnv = "DEV" | "UAT" | "PROD" | "ALL";
 /** A component under test: `id` is null while no scope or requirement uses it yet. */
 /**
  * A traceability object (`id` set) or a name only known from the test results or the Status Page
- * (`id` null). The name of an object is free; its results come from the suites in `result_sources`.
+ * (`id` null). Its results come from the suites of its linked scopes.
  */
 export interface TlTestObject {
   id: string | null;
   name: string;
   scope_count: number;
   reference_env?: TlReferenceEnv | null;
-  /** Test suite names (as the results carry them) whose results count for the object. */
-  result_sources?: string[];
-  /** Some test results carry the name (for an object: one of its result suites). */
+  /** Some test results carry the name. */
   has_runs?: boolean;
 }
 
@@ -907,6 +905,8 @@ export interface TlTraceCard {
   radar_count: number;
   unacknowledged_sync: boolean;
   env: string | null;
+  /** The linked scopes, also shown on the card. */
+  contributing_scopes?: TlContributingScope[];
 }
 
 export interface TlRequirementDocument {
@@ -941,10 +941,15 @@ export interface TlRequirementSyncInfo {
   warnings: string[];
 }
 
+/** A scope linked to a traceability object: its scenarios cover the requirements. */
 export interface TlContributingScope {
   id: string;
   code: string;
   name: string;
+  /** The test suite its results come from (from its root folder); null without one. */
+  result_suite?: string | null;
+  /** Some test results carry `result_suite`. */
+  has_results?: boolean;
 }
 
 export interface TlInitiativeSummary {
@@ -960,10 +965,6 @@ export interface TlInitiativeSummary {
 export interface TlTraceDetail extends TlTraceCard {
   reference_env: TlReferenceEnv | null;
   initiative_summaries: TlInitiativeSummary[];
-  /** The scopes linked to the test object: their scenarios all count. */
-  contributing_scopes?: TlContributingScope[];
-  /** The test suites whose results count. */
-  result_sources?: string[];
   environments_available: string[];
   documents: TlRequirementDocument[];
   last_sync: TlRequirementSyncInfo | null;
