@@ -27,11 +27,13 @@ import {
   LineChart,
   NEUTRAL,
   PageHeader,
+  PeriodBand,
   Pending,
   Pill,
   Src,
   Stack100,
   StackChart,
+  TodayBand,
   categoryColor,
   cx,
   pn,
@@ -70,7 +72,7 @@ export function usePositionData(data: PbtnSnapshot | undefined, period: PbtnPeri
   };
 }
 
-export function Posizioni({ data, period, periodLabel }: SectionProps) {
+export function Posizioni({ data, period, periodLabel, periodPicker, asOf }: SectionProps) {
   const p = usePositionData(data, period);
   const statoParts = parts(p.stato, (label, i) => STATE_COLORS[label] ?? categoryColor(label, i));
   const sistemaParts = parts(p.sistema, categoryColor);
@@ -82,36 +84,89 @@ export function Posizioni({ data, period, periodLabel }: SectionProps) {
 
   return (
     <>
-      <PageHeader eyebrow="Fatto F_POSIZIONE_DEBITORIA · fotografia giornaliera" title="Posizioni debitorie">
-        Quanto è stato chiesto ai cittadini e quanto è stato pagato. Lo stock è una fotografia giornaliera; i flussi (nuove, pagate) seguono il periodo scelto.
+      <PageHeader eyebrow="Fatto F_POSIZIONE_DEBITORIA" title="Posizioni debitorie">
+        Quanto è stato chiesto ai cittadini e quanto è stato pagato: in alto lo stock di oggi, sotto i flussi del periodo scelto.
       </PageHeader>
 
-      <div className={cx(pn.grid, pn.gKpi)}>
-        <KpiCard id={W.posAperte.sectionId} label="Posizioni aperte" value={fmtCount(p.aperte)} pending={p.aperte === null} foot={<span>fotografia di oggi</span>} />
-        <KpiCard
-          id={W.posImporto.sectionId}
-          label="Importo da incassare"
-          value={formatValue(p.importo, W.posImporto.format)}
-          pending={p.importo === null}
-          foot={<span>valore delle posizioni aperte</span>}
-        />
-        <KpiCard
-          id={W.posPagate.sectionId}
-          label="Pagate nel periodo"
-          value={fmtCount(p.pagate)}
-          pending={p.pagate === null}
-          foot={p.nuove !== null ? <span>{fmtCount(p.nuove)} nuove create</span> : undefined}
-        />
-        <KpiCard
-          id={W.posScadenza30.sectionId}
-          label="In scadenza entro 30 giorni"
-          value={fmtCount(p.scadenza30)}
-          pending={p.scadenza30 === null}
-          foot={<span>ruolo “data scadenza”</span>}
-        />
-      </div>
+      <TodayBand asOf={asOf}>
+        <div className={cx(pn.grid, pn.gKpi, pn.three)}>
+          <KpiCard id={W.posAperte.sectionId} label="Posizioni pagabili (Valid + Partially Paid)" value={fmtCount(p.aperte)} pending={p.aperte === null} foot={<span>fotografia giornaliera</span>} />
+          <KpiCard
+            id={W.posImporto.sectionId}
+            label="Importo da incassare"
+            value={formatValue(p.importo, W.posImporto.format)}
+            pending={p.importo === null}
+            foot={<span>valore delle posizioni pagabili</span>}
+          />
+          <KpiCard
+            id={W.posScadenza30.sectionId}
+            label="In scadenza entro 30 giorni"
+            value={fmtCount(p.scadenza30)}
+            pending={p.scadenza30 === null}
+            foot={<span>ruolo “data scadenza”</span>}
+          />
+        </div>
 
-      <div className={cx(pn.grid, pn.g2e)}>
+        <div className={cx(pn.grid, pn.g2e)}>
+          <Card id={W.posCalendario.sectionId} title="Calendario delle scadenze" sub="prossime 8 settimane, milioni di posizioni" src="F_POSIZIONE_DEBITORIA, ruolo data scadenza">
+            {calendario.length === 0 ? (
+              <Pending queries={[W.posCalendario.query]} height={220} />
+            ) : (
+              <StackChart
+                label="Posizioni in scadenza per settimana"
+                labels={calendario.map((r) => r.label)}
+                series={[{ name: "In scadenza", color: "var(--s2)", values: calendario.map((r) => r.value / 1e6) }]}
+                fmtV={(v) => `${fmtNumber(v, 1)} mln`}
+                h={220}
+              />
+            )}
+          </Card>
+          <Card id={W.posTopEnti.sectionId} title={W.posTopEnti.title} sub="clic per il dettaglio dell’ente" src={W.posTopEnti.source}>
+            {top.length === 0 ? (
+              <Pending queries={[W.posTopEnti.query]} height={240} />
+            ) : (
+              <HBars items={top.map((r) => ({ label: r.label, value: r.value }))} fmtV={mln} color="var(--s2)" onSelect={(i) => setEnte(i)} />
+            )}
+          </Card>
+        </div>
+
+        <Card
+          id={W.posFlussi.sectionId}
+          title={W.posFlussi.title}
+          sub={W.posFlussi.sub}
+          right={<Legend items={W.posFlussi.series.map((sr, i) => ({ label: sr.label, color: i === 0 ? "var(--s1)" : "var(--s3)", line: true }))} />}
+          src={W.posFlussi.source}
+        >
+          {flussi.keys.length === 0 ? (
+            <Pending queries={W.posFlussi.series.map((sr) => sr.query)} height={220} />
+          ) : (
+            <LineChart
+              label="Posizioni nuove e pagate per mese"
+              labels={flussi.labels}
+              series={W.posFlussi.series.map((sr, i) => ({
+                name: sr.label,
+                color: i === 0 ? "var(--s1)" : "var(--s3)",
+                values: (flussi.values[sr.key] ?? []).map((v) => v / 1e6),
+              }))}
+              fmtV={(v) => `${fmtNumber(v, 1)} mln`}
+              yfmt={(v) => fmtNumber(v, 0)}
+              h={220}
+            />
+          )}
+        </Card>
+      </TodayBand>
+
+      <PeriodBand picker={periodPicker} periodLabel={periodLabel}>
+        <div className={cx(pn.grid, pn.g2e)}>
+          <KpiCard
+            id={W.posPagate.sectionId}
+            label="Pagate nel periodo"
+            value={fmtCount(p.pagate)}
+            pending={p.pagate === null}
+          />
+          <KpiCard id={W.posNuove.sectionId} label="Nuove create nel periodo" value={fmtCount(p.nuove)} pending={p.nuove === null} />
+        </div>
+
         <Card id={W.posStato.sectionId} title="Pagate e non pagate" sub={`posizioni con scadenza nel periodo · ${periodLabel}`}>
           {statoParts.length === 0 && sistemaParts.length === 0 ? (
             <Pending queries={[resolveId(W.posStato, period), resolveId(W.posSistema, period)]} />
@@ -141,60 +196,14 @@ export function Posizioni({ data, period, periodLabel }: SectionProps) {
           )}
           <Src>DIM_STATO_POSIZIONE, DIM_ORIGINE_POSIZIONE ← gpd:payment-position</Src>
         </Card>
-        <Card id={W.posCalendario.sectionId} title="Calendario delle scadenze" sub="prossime 8 settimane, milioni di posizioni" src="F_POSIZIONE_DEBITORIA, ruolo data scadenza">
-          {calendario.length === 0 ? (
-            <Pending queries={[W.posCalendario.query]} height={220} />
-          ) : (
-            <StackChart
-              label="Posizioni in scadenza per settimana"
-              labels={calendario.map((r) => r.label)}
-              series={[{ name: "In scadenza", color: "var(--s2)", values: calendario.map((r) => r.value / 1e6) }]}
-              fmtV={(v) => `${fmtNumber(v, 1)} mln`}
-              h={220}
-            />
-          )}
-        </Card>
-      </div>
-
-      <Card
-        id={W.posFlussi.sectionId}
-        title={W.posFlussi.title}
-        sub={W.posFlussi.sub}
-        right={<Legend items={W.posFlussi.series.map((sr, i) => ({ label: sr.label, color: i === 0 ? "var(--s1)" : "var(--s3)", line: true }))} />}
-        src={W.posFlussi.source}
-      >
-        {flussi.keys.length === 0 ? (
-          <Pending queries={W.posFlussi.series.map((sr) => sr.query)} height={220} />
-        ) : (
-          <LineChart
-            label="Posizioni nuove e pagate per mese"
-            labels={flussi.labels}
-            series={W.posFlussi.series.map((sr, i) => ({
-              name: sr.label,
-              color: i === 0 ? "var(--s1)" : "var(--s3)",
-              values: (flussi.values[sr.key] ?? []).map((v) => v / 1e6),
-            }))}
-            fmtV={(v) => `${fmtNumber(v, 1)} mln`}
-            yfmt={(v) => fmtNumber(v, 0)}
-            h={220}
-          />
-        )}
-      </Card>
-
-      <Card id={W.posTopEnti.sectionId} title={W.posTopEnti.title} sub="clic per il dettaglio dell’ente" src={W.posTopEnti.source}>
-        {top.length === 0 ? (
-          <Pending queries={[W.posTopEnti.query]} height={240} />
-        ) : (
-          <HBars items={top.map((r) => ({ label: r.label, value: r.value }))} fmtV={mln} color="var(--s2)" onSelect={(i) => setEnte(i)} />
-        )}
-      </Card>
+      </PeriodBand>
 
       {ente !== null && top[ente] && <EntePosizioniDrawer data={data} name={top[ente].label} onClose={() => setEnte(null)} />}
     </>
   );
 }
 
-/** Drawer of one entity of "Top 10 enti per posizioni aperte", matched by name in ente_posN_*. */
+/** Drawer of one entity of "Top 10 enti per posizioni pagabili", matched by name in ente_posN_*. */
 function EntePosizioniDrawer({ data, name, onClose }: { data: PbtnSnapshot | undefined; name: string; onClose: () => void }) {
   const src = PBTN_SOURCES.entePosizioni;
   const rank = findEnteRank(data, [{ query: src.sistema.query }, { query: src.pagate.query }], name);
@@ -211,7 +220,7 @@ function EntePosizioniDrawer({ data, name, onClose }: { data: PbtnSnapshot | und
   const sistemaParts = parts(sistema, categoryColor);
   const tone = share === null ? "neutral" : share >= 70 ? "good" : share >= 55 ? "warn" : "bad";
   return (
-    <Drawer eyebrow="Top 10 enti per posizioni aperte" title={name} sub="Posizioni debitorie dell’ente." onClose={onClose}>
+    <Drawer eyebrow="Top 10 enti per posizioni pagabili" title={name} sub="Posizioni debitorie dell’ente." onClose={onClose}>
       <div className={pn.mini}>
         <div className={cx(pn.card, pn.kpi)}>
           <span className={pn.label}>Pagate entro scadenza</span>
@@ -230,7 +239,7 @@ function EntePosizioniDrawer({ data, name, onClose }: { data: PbtnSnapshot | und
       </div>
       <section>
         <div className={pn.cardH}>
-          <h2>Posizioni aperte per sistema di gestione</h2>
+          <h2>Posizioni pagabili per sistema di gestione</h2>
         </div>
         {sistemaParts.length === 0 ? (
           <Pending queries={rank === null ? undefined : [enteId(src.sistema.query, rank)]} height={90} />

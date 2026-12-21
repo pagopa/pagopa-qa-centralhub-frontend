@@ -57,7 +57,18 @@ export default function PagopaNumbersPage() {
   const label = periodLabel(period, reference);
   const missing = data ? missingIds(data, section, period) : [];
   const sectionLabel = SECTIONS.find((s) => s.value === section)?.label ?? "";
-  const props = { data, period, periodLabel: label, go: setSection };
+  // the picker lives in the "Nel periodo" band of each section, next to what it changes
+  const periodPicker = (
+    <div className={pn.seg} role="group" aria-label="Periodo">
+      {PBTN_PERIODS.map((p) => (
+        <button key={p.value} type="button" aria-pressed={period === p.value} onClick={() => setPeriod(p.value)}>
+          {p.value === "mese" ? periodLabel("mese", reference) : p.label}
+        </button>
+      ))}
+    </div>
+  );
+  const asOf = updatedAt ? `dati al ${fmtDate(updatedAt)}` : "aggiornamento giornaliero";
+  const props = { data, period, periodLabel: label, periodPicker, asOf, go: setSection };
 
   return (
     <div className={pn.root}>
@@ -72,13 +83,6 @@ export default function PagopaNumbersPage() {
           >
             ● {updatedAt ? `Aggiornato al ${fmtDate(updatedAt)}` : "Aggiornamento giornaliero"}
           </span>
-          <div className={pn.seg} role="group" aria-label="Periodo">
-            {PBTN_PERIODS.map((p) => (
-              <button key={p.value} type="button" aria-pressed={period === p.value} onClick={() => setPeriod(p.value)}>
-                {p.value === "mese" ? periodLabel("mese", reference) : p.label}
-              </button>
-            ))}
-          </div>
           <Gate action="sync:trigger">
             <button type="button" className={pn.refresh} onClick={() => refresh.mutate()} disabled={refresh.isPending}>
               {refresh.isPending ? "Rilettura…" : "↻ Rileggi i dati"}
