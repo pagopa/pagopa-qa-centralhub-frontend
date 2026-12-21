@@ -176,7 +176,7 @@ export const PBTN_WIDGETS = {
   // --- Posizioni debitorie (domain gpd) ---
   posAperte: {
     sectionId: "pn-kpi-posizioni-aperte",
-    label: "Posizioni aperte",
+    label: "Posizioni pagabili (Valid + Partially Paid)",
     query: "totale_posizioni_debitorie_aperte",
     periodic: false,
     column: "posizioni_aperte",
@@ -247,7 +247,7 @@ export const PBTN_WIDGETS = {
   },
   posFlussi: {
     sectionId: "pn-stock-flussi",
-    title: "Stock e flussi",
+    title: "Posizioni create e pagate ogni mese",
     sub: "milioni di posizioni",
     source: "F_POSIZIONE_DEBITORIA",
     monthColumn: "mese",
@@ -258,7 +258,7 @@ export const PBTN_WIDGETS = {
   },
   posTopEnti: {
     sectionId: "pn-top-enti-posizioni",
-    title: "Top 10 enti per posizioni aperte",
+    title: "Top 10 enti per posizioni pagabili",
     source: "F_POSIZIONE_DEBITORIA × DIM_ENTE",
     query: "top_10_enti_per_posizioni_debitorie_aperte",
     periodic: false,
@@ -427,7 +427,6 @@ export const PBTN_SECTION_WIDGETS: Record<string, (keyof typeof PBTN_WIDGETS)[]>
     "topEntiTransato",
     "touchpoint",
     "touchpointPrev",
-    "metodo",
   ],
   transazioni: [
     "kpiTransato",
@@ -470,7 +469,7 @@ export const PBTN_SOURCES = {
     ticket: { query: "ente_pos{n}_ticket_medio", column: "ticket_medio" },
     perMese: { query: "ente_pos{n}_transazioni_per_mese", monthColumn: "mese", column: "n_transazioni" },
   },
-  /** Detail drawer of the N-th entity of "Top 10 enti per posizioni aperte". */
+  /** Detail drawer of the N-th entity of "Top 10 enti per posizioni pagabili". */
   entePosizioni: {
     pagate: {
       query: "ente_pos{n}_posizioni_pagate_entro_scadenza",

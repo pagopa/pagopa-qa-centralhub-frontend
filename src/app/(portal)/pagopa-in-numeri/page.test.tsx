@@ -114,7 +114,7 @@ describe("pagoPA in numeri page", () => {
 
   it("shows the Panoramica of the mockup with the KPIs of the selected period", async () => {
     render(<PagopaNumbersPage />);
-    expect(screen.getByRole("heading", { name: "Come sta andando la piattaforma" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "pagoPA in sintesi" })).toBeInTheDocument();
     expect(screen.getByText("7,8 mld €")).toBeInTheDocument();
     expect(screen.getAllByText(/95,0%/).length).toBeGreaterThan(0);
     // cards without a query keep their place with a placeholder
@@ -124,9 +124,24 @@ describe("pagoPA in numeri page", () => {
     expect(screen.getByText("90,1 mld €")).toBeInTheDocument();
   });
 
+  it("keeps today's figures apart from the period ones, with the picker in the period band", async () => {
+    render(<PagopaNumbersPage />);
+    const today = screen.getByRole("region", { name: "Situazione ad oggi" });
+    const inPeriod = screen.getByRole("region", { name: "Nel periodo" });
+    expect(within(today).getByRole("button", { name: /Posizioni pagabili/ })).toBeInTheDocument();
+    expect(within(today).queryByRole("group", { name: "Periodo" })).not.toBeInTheDocument();
+    expect(within(inPeriod).getByRole("group", { name: "Periodo" })).toBeInTheDocument();
+    expect(within(inPeriod).getByText("7,8 mld €")).toBeInTheDocument();
+
+    // a section with no period figures has no picker at all
+    await userEvent.click(within(screen.getByRole("navigation", { name: "Sezioni" })).getByRole("button", { name: /Fatturazione/ }));
+    expect(screen.getByRole("region", { name: "Situazione ad oggi" })).toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Periodo" })).not.toBeInTheDocument();
+  });
+
   it("opens a section from a KPI tile", async () => {
     render(<PagopaNumbersPage />);
-    await userEvent.click(screen.getByRole("button", { name: /Posizioni aperte/ }));
+    await userEvent.click(screen.getByRole("button", { name: /Posizioni pagabili/ }));
     expect(screen.getByRole("heading", { name: "Posizioni debitorie" })).toBeInTheDocument();
   });
 

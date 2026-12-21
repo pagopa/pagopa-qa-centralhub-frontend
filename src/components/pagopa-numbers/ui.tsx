@@ -1,6 +1,6 @@
 "use client";
 
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { PBTN_NEUTRAL_LABELS, PBTN_REST_LABELS } from "@/config/pagopa-numbers";
 import { fmtNumber } from "@/lib/pagopa-numbers";
 import s from "./pbtn.module.css";
@@ -31,19 +31,64 @@ export function PageHeader({ eyebrow, title, children }: { eyebrow: string; titl
   );
 }
 
+/**
+ * A band of a section: what is "Situazione ad oggi" (the period filter does not apply) is kept
+ * apart from what is "Nel periodo", whose band carries the period picker.
+ */
+export function Band({
+  id,
+  title,
+  sub,
+  right,
+  children,
+}: {
+  id: string;
+  title: string;
+  sub?: ReactNode;
+  right?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <section className={s.band} aria-labelledby={id}>
+      <div className={s.bandH}>
+        <h2 id={id}>{title}</h2>
+        {sub && <span className={s.bandSub}>{sub}</span>}
+        {right && <div className={s.right}>{right}</div>}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+/** Band of the figures the period filter does not touch (snapshots, fixed windows). */
+export function TodayBand({ asOf, children }: { asOf: string; children: ReactNode }) {
+  return (
+    <Band id={useId()} title="Situazione ad oggi" sub={`${asOf} · non dipende dal periodo scelto`}>
+      {children}
+    </Band>
+  );
+}
+
+/** Band of the figures of the selected period, with the period picker in its header. */
+export function PeriodBand({ picker, periodLabel, children }: { picker: ReactNode; periodLabel: string; children: ReactNode }) {
+  return (
+    <Band id={useId()} title="Nel periodo" sub={periodLabel} right={picker}>
+      {children}
+    </Band>
+  );
+}
+
 export function Card({
   id,
   title,
   sub,
   right,
-  src,
   children,
 }: {
   id?: string;
   title: string;
   sub?: string;
   right?: ReactNode;
-  src?: string;
   children: ReactNode;
 }) {
   return (
@@ -54,7 +99,6 @@ export function Card({
         {right && <div className={s.right}>{right}</div>}
       </div>
       {children}
-      {src && <div className={s.src}>Fonte: {src}</div>}
     </section>
   );
 }
@@ -124,9 +168,6 @@ export function Legend({ items }: { items: { label: string; color: string; line?
   );
 }
 
-export function Src({ children }: { children: ReactNode }) {
-  return <div className={s.src}>Fonte: {children}</div>;
-}
 
 export function Pill({ tone, children }: { tone: "good" | "warn" | "bad" | "neutral" | "accent"; children: ReactNode }) {
   return <span className={cx(s.pill, s[tone])}>{children}</span>;
