@@ -30,7 +30,6 @@ import {
   PeriodBand,
   Pending,
   Pill,
-  Src,
   Stack100,
   StackChart,
   TodayBand,
@@ -84,8 +83,8 @@ export function Posizioni({ data, period, periodLabel, periodPicker, asOf }: Sec
 
   return (
     <>
-      <PageHeader eyebrow="Fatto F_POSIZIONE_DEBITORIA" title="Posizioni debitorie">
-        Quanto è stato chiesto ai cittadini e quanto è stato pagato: in alto lo stock di oggi, sotto i flussi del periodo scelto.
+      <PageHeader eyebrow="Avvisi di pagamento" title="Posizioni debitorie">
+        Quanto è stato chiesto ai cittadini e quanto è stato pagato: in alto la situazione di oggi, sotto cosa è successo nel periodo scelto.
       </PageHeader>
 
       <TodayBand asOf={asOf}>
@@ -108,7 +107,7 @@ export function Posizioni({ data, period, periodLabel, periodPicker, asOf }: Sec
         </div>
 
         <div className={cx(pn.grid, pn.g2e)}>
-          <Card id={W.posCalendario.sectionId} title="Calendario delle scadenze" sub="prossime 8 settimane, milioni di posizioni" src="F_POSIZIONE_DEBITORIA, ruolo data scadenza">
+          <Card id={W.posCalendario.sectionId} title="Calendario delle scadenze" sub="prossime 8 settimane, milioni di posizioni">
             {calendario.length === 0 ? (
               <Pending queries={[W.posCalendario.query]} height={220} />
             ) : (
@@ -121,7 +120,7 @@ export function Posizioni({ data, period, periodLabel, periodPicker, asOf }: Sec
               />
             )}
           </Card>
-          <Card id={W.posTopEnti.sectionId} title={W.posTopEnti.title} sub="clic per il dettaglio dell’ente" src={W.posTopEnti.source}>
+          <Card id={W.posTopEnti.sectionId} title={W.posTopEnti.title} sub="clic per il dettaglio dell’ente">
             {top.length === 0 ? (
               <Pending queries={[W.posTopEnti.query]} height={240} />
             ) : (
@@ -135,7 +134,7 @@ export function Posizioni({ data, period, periodLabel, periodPicker, asOf }: Sec
           title={W.posFlussi.title}
           sub={W.posFlussi.sub}
           right={<Legend items={W.posFlussi.series.map((sr, i) => ({ label: sr.label, color: i === 0 ? "var(--s1)" : "var(--s3)", line: true }))} />}
-          src={W.posFlussi.source}
+         
         >
           {flussi.keys.length === 0 ? (
             <Pending queries={W.posFlussi.series.map((sr) => sr.query)} height={220} />
@@ -194,7 +193,6 @@ export function Posizioni({ data, period, periodLabel, periodPicker, asOf }: Sec
               )}
             </div>
           )}
-          <Src>DIM_STATO_POSIZIONE, DIM_ORIGINE_POSIZIONE ← gpd:payment-position</Src>
         </Card>
       </PeriodBand>
 

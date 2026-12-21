@@ -83,14 +83,12 @@ export function Card({
   title,
   sub,
   right,
-  src,
   children,
 }: {
   id?: string;
   title: string;
   sub?: string;
   right?: ReactNode;
-  src?: string;
   children: ReactNode;
 }) {
   return (
@@ -101,7 +99,6 @@ export function Card({
         {right && <div className={s.right}>{right}</div>}
       </div>
       {children}
-      {src && <div className={s.src}>Fonte: {src}</div>}
     </section>
   );
 }
@@ -171,9 +168,6 @@ export function Legend({ items }: { items: { label: string; color: string; line?
   );
 }
 
-export function Src({ children }: { children: ReactNode }) {
-  return <div className={s.src}>Fonte: {children}</div>;
-}
 
 export function Pill({ tone, children }: { tone: "good" | "warn" | "bad" | "neutral" | "accent"; children: ReactNode }) {
   return <span className={cx(s.pill, s[tone])}>{children}</span>;

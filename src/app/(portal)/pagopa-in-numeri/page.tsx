@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { Rendicontazione } from "@/components/pagopa-numbers/sections/Other";
 import { Fatturazione, QualitaPsp } from "@/components/pagopa-numbers/sections/Quality";
 import { Posizioni } from "@/components/pagopa-numbers/sections/Posizioni";
 import { Panoramica, type PbtnSectionKey, Transazioni } from "@/components/pagopa-numbers/sections/Transactions";
@@ -18,7 +17,6 @@ const SECTIONS: { value: PbtnSectionKey; label: string; tag?: string }[] = [
   { value: "posizioni", label: "Posizioni debitorie" },
   { value: "fatturazione", label: "Fatturazione" },
   { value: "qualita-psp", label: "Qualità PSP" },
-  { value: "rendicontazione", label: "Rendicontazione", tag: "fase 2" },
 ];
 
 const MONTHS_IT = ["Gen", "Feb", "Mar", "Apr", "Mag", "Giu", "Lug", "Ago", "Set", "Ott", "Nov", "Dic"];
@@ -165,10 +163,8 @@ export default function PagopaNumbersPage() {
         <Posizioni {...props} />
       ) : section === "fatturazione" ? (
         <Fatturazione {...props} />
-      ) : section === "qualita-psp" ? (
-        <QualitaPsp {...props} />
       ) : (
-        <Rendicontazione />
+        <QualitaPsp {...props} />
       )}
 
       {data && missing.length > 0 && (

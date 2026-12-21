@@ -259,3 +259,8 @@ export function formatValue(value: number | null, format: PbtnFormat): string {
       return fmtCount(value);
   }
 }
+
+/** Quarter label of the job ("2026 T3", "T3-2026", "2026T3") written with Q, as the business says it ("2026 Q3"). */
+export function quarterLabel(label: string): string {
+  return label.replace(/(^|[^A-Za-z])T([1-4])(?!\d)/g, "$1Q$2");
+}

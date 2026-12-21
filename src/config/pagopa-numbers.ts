@@ -247,7 +247,7 @@ export const PBTN_WIDGETS = {
   },
   posFlussi: {
     sectionId: "pn-stock-flussi",
-    title: "Stock e flussi",
+    title: "Posizioni create e pagate ogni mese",
     sub: "milioni di posizioni",
     source: "F_POSIZIONE_DEBITORIA",
     monthColumn: "mese",
@@ -427,7 +427,6 @@ export const PBTN_SECTION_WIDGETS: Record<string, (keyof typeof PBTN_WIDGETS)[]>
     "topEntiTransato",
     "touchpoint",
     "touchpointPrev",
-    "metodo",
   ],
   transazioni: [
     "kpiTransato",

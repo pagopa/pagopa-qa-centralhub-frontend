@@ -45,7 +45,6 @@ import {
   SERIES,
   Sparkline,
   categoryColor,
-  Src,
   Stack100,
   StackChart,
   TodayBand,
@@ -58,8 +57,7 @@ export type PbtnSectionKey =
   | "transazioni"
   | "posizioni"
   | "fatturazione"
-  | "qualita-psp"
-  | "rendicontazione";
+  | "qualita-psp";
 
 export interface SectionProps {
   data: PbtnSnapshot | undefined;
@@ -311,7 +309,6 @@ export function Panoramica({ data, period, periodLabel, periodPicker, asOf, go }
   const tpPrevParts = topParts(tpPrev, 4, tpColors);
   const tpPrevCount = tpPrev.reduce((a, r) => a + r.count, 0);
   const tpCount = t.touchpoint.reduce((a, r) => a + r.count, 0);
-  const metParts = topParts(t.metodo);
   // two series of 13 months each (the previous one shifted by a year): aligned by position
   const [curSeries, prevSeries] = W.transatoMensile.series.map((sr) =>
     rowsOf(data, sr.query)
@@ -377,7 +374,7 @@ export function Panoramica({ data, period, periodLabel, periodPicker, asOf, go }
                 ]}
               />
             }
-            src={W.transatoMensile.source}
+           
           >
             {!hasMensile ? (
               <Pending height={240} queries={W.transatoMensile.series.map((sr) => sr.query)} />
@@ -424,7 +421,7 @@ export function Panoramica({ data, period, periodLabel, periodPicker, asOf, go }
         </div>
 
         <div className={cx(pn.grid, pn.g2)}>
-          <Card id={W.topEntiTransato.sectionId} title={W.topEntiTransato.title} sub={`${periodLabel} · clic per il dettaglio dell’ente`} src={W.topEntiTransato.source}>
+          <Card id={W.topEntiTransato.sectionId} title={W.topEntiTransato.title} sub={`${periodLabel} · clic per il dettaglio dell’ente`}>
             {topEnti.length === 0 ? (
               <Pending height={260} queries={[resolveId(W.topEntiTransato, period)]} />
             ) : (
@@ -459,20 +456,6 @@ export function Panoramica({ data, period, periodLabel, periodPicker, asOf, go }
               <Legend items={tpParts.map((p) => ({ label: p.label, color: p.color }))} />
             </div>
           )}
-          <div style={{ height: 18 }} />
-          <div className={pn.cardH}>
-            <h2>Come pagano</h2>
-            <span className={pn.sub}>metodo di pagamento</span>
-          </div>
-          {metParts.length === 0 ? (
-            <Pending height={90} queries={[resolveId(W.metodo, period)]} />
-          ) : (
-            <div className={pn.mixrows}>
-              <Stack100 parts={metParts} />
-              <Legend items={metParts.map((p) => ({ label: p.label, color: p.color }))} />
-            </div>
-          )}
-          <Src>F_TRANSAZIONE × DIM_TOUCHPOINT, DIM_METODO</Src>
         </Card>
       </PeriodBand>
 
@@ -502,8 +485,8 @@ export function Transazioni({ data, period, periodLabel, periodPicker, asOf }: S
   const tpColors = new Map(topParts(t.touchpoint).map((p) => [p.label, p.color]));
   return (
     <>
-      <PageHeader eyebrow="Fatto F_TRANSAZIONE" title="Transazioni">
-        Ogni tentativo di pagamento concluso, positivo o negativo. Lette per touchpoint, metodo, esito e PSP, come chiede la lavagna.
+      <PageHeader eyebrow="Pagamenti" title="Transazioni">
+        Ogni tentativo di pagamento concluso, andato a buon fine o no, letto per canale, metodo, esito e PSP.
       </PageHeader>
 
       <TodayBand asOf={asOf}>
@@ -512,7 +495,7 @@ export function Transazioni({ data, period, periodLabel, periodPicker, asOf }: S
           title={W.mensile.title}
           sub="milioni di transazioni"
           right={<Legend items={W.mensile.series.map((sr, i) => ({ label: sr.label, color: SERIES[i] }))} />}
-          src={W.mensile.source}
+         
         >
           {t.months.length === 0 ? (
             <Pending height={240} queries={W.mensile.series.map((sr) => sr.query)} />
@@ -546,7 +529,7 @@ export function Transazioni({ data, period, periodLabel, periodPicker, asOf }: S
         </div>
 
         <div className={cx(pn.grid, pn.g2e)}>
-          <Card id={W.touchpoint.sectionId} title={W.touchpoint.title} sub="volume" src={W.touchpoint.source}>
+          <Card id={W.touchpoint.sectionId} title={W.touchpoint.title} sub="volume">
             {t.touchpoint.length === 0 ? (
               <Pending queries={[resolveId(W.touchpoint, period)]} />
             ) : (
@@ -581,7 +564,7 @@ export function Transazioni({ data, period, periodLabel, periodPicker, asOf }: S
               </div>
             )}
           </Card>
-          <Card id={W.metodo.sectionId} title={W.metodo.title} sub="metodo di pagamento" src={W.metodo.source}>
+          <Card id={W.metodo.sectionId} title={W.metodo.title} sub="metodo di pagamento">
             {t.metodo.length === 0 ? (
               <Pending queries={[resolveId(W.metodo, period)]} />
             ) : (
@@ -610,7 +593,7 @@ export function Transazioni({ data, period, periodLabel, periodPicker, asOf }: S
         </div>
 
         <div className={cx(pn.grid, pn.g2e)}>
-          <Card id={W.errori.sectionId} title={W.errori.title} sub={W.errori.sub} src={W.errori.source}>
+          <Card id={W.errori.sectionId} title={W.errori.title} sub={W.errori.sub}>
             {t.errori.length === 0 ? (
               <Pending queries={[resolveId(W.errori, period)]} />
             ) : (
@@ -621,7 +604,7 @@ export function Transazioni({ data, period, periodLabel, periodPicker, asOf }: S
               />
             )}
           </Card>
-          <Card id={W.topPsp.sectionId} title={W.topPsp.title} sub={W.topPsp.sub} src={W.topPsp.source}>
+          <Card id={W.topPsp.sectionId} title={W.topPsp.title} sub={W.topPsp.sub}>
             {t.psp.length === 0 ? (
               <Pending queries={[resolveId(W.topPsp, period)]} />
             ) : (

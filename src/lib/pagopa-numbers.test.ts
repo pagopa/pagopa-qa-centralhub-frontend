@@ -16,6 +16,7 @@ import {
   seriesByMonth,
   shareRows,
   successRate,
+  quarterLabel,
 } from "./pagopa-numbers";
 import { PBTN_WIDGETS } from "@/config/pagopa-numbers";
 import type { PbtnSnapshot } from "@/types/pagopa-numbers";
@@ -160,5 +161,15 @@ describe("pagopa-numbers", () => {
     expect(findEnteRank(snap, t, "comune di firenze")).toBe(2);
     expect(findEnteRank(snap, t, "Altro ente")).toBeNull();
     expect(rowsByPrefix(snap, "dettaglio_kpi_per_psp_")).toEqual([{ psp_id: "P1" }]);
+  });
+});
+
+describe("quarterLabel", () => {
+  it("writes the quarter with Q", () => {
+    expect(quarterLabel("2026 T3")).toBe("2026 Q3");
+    expect(quarterLabel("T4-2025")).toBe("Q4-2025");
+    expect(quarterLabel("2026T1")).toBe("2026Q1");
+    expect(quarterLabel("Totale")).toBe("Totale");
+    expect(quarterLabel("2026 Q2")).toBe("2026 Q2");
   });
 });

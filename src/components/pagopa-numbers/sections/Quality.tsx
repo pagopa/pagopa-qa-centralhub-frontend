@@ -17,6 +17,7 @@ import {
   rowsOf,
   scalar,
   toNumber,
+  quarterLabel,
 } from "@/lib/pagopa-numbers";
 import { Card, KpiCard, Legend, PageHeader, Pending, Pill, StackChart, TodayBand, cx, pn } from "../ui";
 import type { SectionProps } from "./Transactions";
@@ -32,6 +33,56 @@ const TONE_TEXT = {
   bad: ["Fuori soglia", `Anomalie oltre il ${fmtNumber(PBTN_BILLING_THRESHOLDS.warn, 1)}%`],
 } as const;
 
+const PQ745_URL =
+  "https://pagopa.atlassian.net/wiki/spaces/QDP/pages/3421503489/PQ-745+-+Analisi+delle+potenziali+anomalie+di+Fatturazione+Transazioni+PagoPA+legate+alla+riconciliazione+di+Flussi+e+Biz-events";
+
+/** What "duplicate" and "incomplete" mean, from the PQ-745 analysis (Confluence, QDP space). */
+function BillingExplainer() {
+  return (
+    <Card id="pn-fatturazione-guida" title="Duplicate e incomplete: cosa significano" sub="dall’analisi PQ-745">
+      <p className={pn.explainIntro}>
+        Ogni avviso pagato è una transazione da fatturare ai PSP, trimestre per trimestre. Una transazione è riconosciuta da due
+        codici: lo <b>IUV</b> (il codice dell’avviso) e il <b>codice fiscale dell’ente</b> creditore. Arriva da due fonti: la{" "}
+        <b>ricevuta</b>, registrata quando il cittadino paga, e il <b>flusso di rendicontazione</b> che il PSP invia entro due giorni.
+        Oggi ogni record viene fatturato così com’è: un doppione rischia un doppio addebito, un record incompleto non si può verificare.
+      </p>
+      <div className={pn.explain}>
+        <div>
+          <h3>Duplicate nello stesso trimestre</h3>
+          <p>
+            La stessa coppia IUV + ente compare più volte nello stesso trimestre. È il caso più frequente e il più facile da
+            controllare; riguarda soprattutto pagamenti con POS gestiti fuori dal Nodo e rendicontati con codice 9.
+          </p>
+        </div>
+        <div>
+          <h3>Duplicate su trimestri diversi</h3>
+          <ul>
+            <li>pagamento a fine trimestre e flusso arrivato nel trimestre dopo, oltre la finestra di abbinamento (± 30 giorni);</li>
+            <li>ricevuta re-inviata in ritardo (resync) dopo il flusso;</li>
+            <li>il PSP ripubblica o corregge lo stesso flusso;</li>
+            <li>la stessa ricevuta registrata in due trimestri.</li>
+          </ul>
+        </div>
+        <div>
+          <h3>Incomplete</h3>
+          <p>
+            Manca lo IUV: la transazione non si può identificare né confrontare con le altre. Le regole di qualità dei dati richiedono
+            lo IUV su ogni riga da fatturare.
+          </p>
+        </div>
+      </div>
+      <p className={pn.footNote}>
+        Per ogni duplicato conta se l’importo è uguale (probabile doppione) o diverso (da verificare). Il controvalore esposto è il caso
+        peggiore: quanto si fatturerebbe in più se tutti i record dubbi andassero esclusi. Quali casi siano davvero fatturabili è
+        ancora da decidere con il Business.{" "}
+        <a href={PQ745_URL} target="_blank" rel="noreferrer">
+          Analisi completa su Confluence
+        </a>
+      </p>
+    </Card>
+  );
+}
+
 export function Fatturazione({ data, period, asOf }: SectionProps) {
   const fatturabili = kpiValue(data, W.fatFatturabili, period);
   const controvalore = kpiValue(data, W.fatControvalore, period);
@@ -46,7 +97,7 @@ export function Fatturazione({ data, period, asOf }: SectionProps) {
 
   const trendSrc = PBTN_SOURCES.fatTrend;
   const trend = rowsOf(data, trendSrc.query);
-  const quarters = trend.map((r) => String(r[trendSrc.label] ?? "—"));
+  const quarters = trend.map((r) => quarterLabel(String(r[trendSrc.label] ?? "—")));
   const lastQuarter = quarters.at(-1) ?? "ultimo trimestre";
 
   const perPsp = PBTN_SOURCES.fatPerPsp;
@@ -65,8 +116,9 @@ export function Fatturazione({ data, period, asOf }: SectionProps) {
 
   return (
     <>
-      <PageHeader eyebrow="Fatto F_FATTURAZIONE · trimestre di competenza" title="Fatturazione">
-        Le transazioni che entrano nel perimetro di fatturazione, trimestre per trimestre, con i warning della lavagna: transazioni duplicate e incomplete e il loro controvalore.
+      <PageHeader eyebrow="Trimestre di competenza" title="Fatturazione">
+        Le transazioni fatturate ai PSP, trimestre per trimestre, e i record dubbi che rischiano di essere fatturati in modo sbagliato:
+        duplicati e incompleti, con il loro controvalore.
       </PageHeader>
 
       <TodayBand asOf={asOf}>
@@ -78,16 +130,18 @@ export function Fatturazione({ data, period, asOf }: SectionProps) {
             label="Transazioni duplicate"
             value={fmtPctSmall(dup)}
             pending={dup === null}
-            foot={dupN !== null && <span>{fmtNumber(dupN)} transazioni</span>}
+            foot={<span>{dupN !== null ? `${fmtNumber(dupN)} · ` : ""}stesso avviso più volte</span>}
           />
           <KpiCard
             id={W.fatIncomplete.sectionId}
             label="Transazioni incomplete"
             value={fmtPctSmall(inc)}
             pending={inc === null}
-            foot={incN !== null && <span>{fmtNumber(incN)} transazioni</span>}
+            foot={<span>{incN !== null ? `${fmtNumber(incN)} · ` : ""}senza IUV</span>}
           />
         </div>
+
+        <BillingExplainer />
 
         <div className={cx(pn.grid, pn.g2)}>
           <Card
@@ -95,7 +149,7 @@ export function Fatturazione({ data, period, asOf }: SectionProps) {
             title="Trend trimestrale"
             sub="transazioni fatturabili per qualità del record"
             right={<Legend items={trendSrc.series.map((sr, i) => ({ label: sr.label, color: ["var(--s1)", "var(--s2)", "var(--s4)"][i] }))} />}
-            src="AGG_FATTURAZIONE_TRIMESTRE × DIM_QUALITA_RECORD ← biz:gold:invoicing-payments"
+           
           >
             {trend.length === 0 ? (
               <Pending queries={[trendSrc.query]} height={240} />
@@ -173,7 +227,7 @@ export function Fatturazione({ data, period, asOf }: SectionProps) {
           </Card>
         </div>
 
-        <Card id="pn-anomalie-psp" title="Anomalie per PSP" sub={`${lastQuarter} · i ${perPsp.rows} con più anomalie`} src="F_FATTURAZIONE × DIM_PSP">
+        <Card id="pn-anomalie-psp" title="Anomalie per PSP" sub={`${lastQuarter} · i ${perPsp.rows} con più anomalie`}>
           {pspRows.length === 0 ? (
             <Pending queries={[perPsp.query]} />
           ) : (
@@ -242,7 +296,7 @@ export function QualitaPsp({ data, period, asOf }: SectionProps) {
 
   return (
     <>
-      <PageHeader eyebrow="Fatto F_KPI_PSP · fonte QI" title="Qualità dei PSP">
+      <PageHeader eyebrow="Quality Improvement" title="Qualità dei PSP">
         I KPI di Quality Improvement per ciascun PSP. Verde: KPI rispettato. Rosso: KPI mancato. Il valore è la percentuale di casi fuori standard.
       </PageHeader>
 
@@ -279,7 +333,7 @@ export function QualitaPsp({ data, period, asOf }: SectionProps) {
               ]}
             />
           }
-          src="AGG_KPI_PSP_MESE ← observability:psp-kpi-gold"
+         
         >
           {matrix.length === 0 ? (
             <Pending queries={[`${m.queryPrefix}…`]} height={220} />
