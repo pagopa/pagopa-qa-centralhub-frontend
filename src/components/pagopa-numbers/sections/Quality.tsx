@@ -1,9 +1,13 @@
 "use client";
 
+import type { ReactNode } from "react";
 import {
   PBTN_BILLING_THRESHOLDS,
+  PBTN_QI_GROUPS,
   PBTN_QI_KPIS,
+  PBTN_QI_SANP_URL,
   PBTN_SOURCES,
+  type PbtnQiGroup,
   PBTN_WIDGETS as W,
 } from "@/config/pagopa-numbers";
 import {
@@ -13,7 +17,7 @@ import {
   fmtPctSmall,
   formatValue,
   kpiValue,
-  rowsByPrefix,
+  latestByPrefix,
   rowsOf,
   scalar,
   toNumber,
@@ -264,12 +268,80 @@ export function Fatturazione({ data, period, asOf }: SectionProps) {
   );
 }
 
+const sanp = (anchor?: string) => (anchor ? `${PBTN_QI_SANP_URL}#${anchor}` : PBTN_QI_SANP_URL);
+const QI_GROUPS = Object.keys(PBTN_QI_GROUPS) as PbtnQiGroup[];
+
+function SanpLink({ anchor, children }: { anchor?: string; children: ReactNode }) {
+  return (
+    <a href={sanp(anchor)} target="_blank" rel="noreferrer">
+      {children}
+    </a>
+  );
+}
+
+/** The 8 KPIs as the SANP define them, by monitoring area, with the link to each section. */
+function QiGuide() {
+  return (
+    <Card id="pn-qi-guida" title="Gli 8 KPI di Quality Improvement" sub="definizioni e soglie delle SANP">
+      <div className={pn.explain} style={{ gridTemplateColumns: "repeat(2, minmax(0, 1fr))" }}>
+        {QI_GROUPS.map((g) => (
+          <div key={g}>
+            <h3>
+              {PBTN_QI_GROUPS[g].label} · soglia {fmtNumber(PBTN_QI_GROUPS[g].threshold)}% dei pagamenti del mese
+            </h3>
+            <p>{PBTN_QI_GROUPS[g].text}</p>
+            <dl className={pn.qiList}>
+              {PBTN_QI_KPIS.filter((k) => k.group === g).map((k) => (
+                <div key={k.id}>
+                  <dt>
+                    <SanpLink anchor={k.anchor}>{k.full}</SanpLink> <span className={pn.code}>{k.id}</span>
+                  </dt>
+                  <dd>{k.text}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        ))}
+      </div>
+      <p className={pn.footNote}>
+        D è il giorno del pagamento; D+2 è la fine del secondo giorno lavorativo successivo.{" "}
+        <SanpLink>Quality Improvement nelle SANP</SanpLink>
+      </p>
+    </Card>
+  );
+}
+
+/** How the KPIs become a discount on the quarterly invoice (SANP, "Requisiti per l'ottenimento degli sconti"). */
+function QiHowTo({ month }: { month: string | null }) {
+  return (
+    <Card id="pn-qi-come-leggere" title="Come si legge" sub="valutazione mensile, sconto trimestrale">
+      <ul className={pn.howTo}>
+        <li>
+          Ogni KPI conta i casi fuori regola in percentuale dei pagamenti del mese: il KPI è <b>rispettato</b> se resta sotto la
+          soglia (1% per i flussi di rendicontazione, 2% per i livelli di servizio).
+        </li>
+        <li>
+          La valutazione è <b>mensile</b>: i dati di questa pagina sono quelli di {month ? <b>{month}</b> : "l’ultimo mese elaborato"}.
+          I flussi non ancora arrivati sono valutati il 10 del mese successivo.
+        </li>
+        <li>
+          Lo <b>sconto del 4%</b> sulla fattura trimestrale spetta al PSP che rispetta <b>tutti gli 8 KPI in ognuno dei tre mesi</b>{" "}
+          del trimestre (regola 2025–2026). Un PSP conforme in questo mese non ha quindi ancora diritto allo sconto.
+        </li>
+      </ul>
+      <p className={pn.footNote}>
+        Requisiti completi: <SanpLink>SANP, Quality Improvement</SanpLink>.
+      </p>
+    </Card>
+  );
+}
+
 export function QualitaPsp({ data, period, asOf }: SectionProps) {
   const ok = kpiValue(data, W.kpiPspOk, period);
   const total = scalar(data, PBTN_SOURCES.pspOkTotal.query, PBTN_SOURCES.pspOkTotal.column);
   const m = PBTN_SOURCES.qiMatrix;
   const mc = m.columns;
-  const raw = rowsByPrefix(data, m.queryPrefix);
+  const { rows: raw, month } = latestByPrefix(data, m.queryPrefix);
 
   // long rows (psp, kpi, value, outcome) → one row per PSP
   const byPsp = new Map<string, { name: string; cells: Map<string, { value: number | null; ok: boolean }> }>();
@@ -284,7 +356,8 @@ export function QualitaPsp({ data, period, asOf }: SectionProps) {
     .sort((a, b) => b.ko - a.ko || a.name.localeCompare(b.name))
     .slice(0, m.rows);
   const pspWithKo = [...byPsp.values()].filter((p) => [...p.cells.values()].some((c) => !c.ok)).length;
-  const cols = `minmax(160px, 1.6fr) repeat(${PBTN_QI_KPIS.length}, minmax(64px, 1fr))`;
+  const cols = `minmax(160px, 1.6fr) repeat(${PBTN_QI_KPIS.length}, minmax(76px, 1fr))`;
+  const monthLabel = month ? `${month.charAt(0).toUpperCase()}${month.slice(1)}` : null;
 
   const wc = PBTN_SOURCES.qiWorst.columns;
   const worst = rowsOf(data, PBTN_SOURCES.qiWorst.query).map((r) => ({
@@ -297,14 +370,15 @@ export function QualitaPsp({ data, period, asOf }: SectionProps) {
   return (
     <>
       <PageHeader eyebrow="Quality Improvement" title="Qualità dei PSP">
-        I KPI di Quality Improvement per ciascun PSP. Verde: KPI rispettato. Rosso: KPI mancato. Il valore è la percentuale di casi fuori standard.
+        Come ogni PSP rispetta gli 8 KPI di Quality Improvement definiti nelle SANP: quattro sui flussi di rendicontazione, quattro
+        sui livelli di servizio. Rispettarli tutti, ogni mese del trimestre, dà diritto allo sconto sulla fattura trimestrale.
       </PageHeader>
 
       <TodayBand asOf={asOf}>
-        <div className={cx(pn.grid, pn.gKpi)}>
+        <div className={cx(pn.grid, pn.g2e)}>
           <KpiCard
             id={W.kpiPspOk.sectionId}
-            label="PSP conformi su tutti i KPI"
+            label={`PSP che rispettano tutti gli 8 KPI${monthLabel ? ` · ${monthLabel}` : ""}`}
             value={
               ok === null ? (
                 "—"
@@ -318,12 +392,13 @@ export function QualitaPsp({ data, period, asOf }: SectionProps) {
             pending={ok === null}
             foot={total !== null && ok !== null && <span>{fmtNumber(total - ok)} con almeno un KPI mancato</span>}
           />
+          <QiHowTo month={month} />
         </div>
 
         <Card
           id="pn-matrice-qi"
           title="Matrice PSP × KPI"
-          sub={pspWithKo > matrix.length ? `i ${matrix.length} PSP con più KPI mancati, su ${pspWithKo}` : "PSP con KPI mancati"}
+          sub={`${monthLabel ? `${monthLabel} · ` : ""}${pspWithKo > matrix.length ? `i ${matrix.length} PSP con più KPI mancati, su ${pspWithKo}` : "PSP con KPI mancati"} · % di casi fuori regola`}
           right={
             <Legend
               items={[
@@ -333,41 +408,66 @@ export function QualitaPsp({ data, period, asOf }: SectionProps) {
               ]}
             />
           }
-         
         >
           {matrix.length === 0 ? (
             <Pending queries={[`${m.queryPrefix}…`]} height={220} />
           ) : (
             <div className={pn.tblWrap}>
-              <div className={pn.heat} style={{ gridTemplateColumns: cols, minWidth: 760 }} role="table" aria-label="Matrice PSP per KPI">
-                <div className={pn.hh} style={{ textAlign: "left" }} role="columnheader">
-                  PSP
+              <div className={pn.heat} style={{ gridTemplateColumns: cols, minWidth: 860 }} role="table" aria-label="Matrice PSP per KPI">
+                <div role="row" style={{ display: "contents" }}>
+                  <div className={pn.hg} aria-hidden="true" />
+                  {QI_GROUPS.map((g) => (
+                    <div
+                      key={g}
+                      className={pn.hg}
+                      role="columnheader"
+                      style={{ gridColumn: `span ${PBTN_QI_KPIS.filter((k) => k.group === g).length}` }}
+                    >
+                      {PBTN_QI_GROUPS[g].label} · soglia {fmtNumber(PBTN_QI_GROUPS[g].threshold)}%
+                    </div>
+                  ))}
                 </div>
-                {PBTN_QI_KPIS.map((k) => (
-                  <div key={k.id} className={pn.hh} title={`${k.full} (${k.id})`} role="columnheader">
-                    {k.label}
+                <div role="row" style={{ display: "contents" }}>
+                  <div className={pn.hh} style={{ textAlign: "left" }} role="columnheader">
+                    PSP
+                  </div>
+                  {PBTN_QI_KPIS.map((k) => (
+                    <div key={k.id} className={pn.hh} title={`${k.full} (${k.id}): ${k.text}`} role="columnheader">
+                      <SanpLink anchor={k.anchor}>{k.label}</SanpLink>
+                      <span className={pn.code}>{k.id}</span>
+                    </div>
+                  ))}
+                </div>
+                {matrix.map((p) => (
+                  <div key={p.name} role="row" style={{ display: "contents" }}>
+                    <div className={pn.hn} title={p.name} role="rowheader">
+                      {p.name}
+                    </div>
+                    {PBTN_QI_KPIS.map((k) => {
+                      const cell = p.cells.get(k.id);
+                      const cls = !cell ? pn.na : cell.ok ? pn.ok : pn.ko;
+                      const limit = PBTN_QI_GROUPS[k.group].threshold;
+                      const value = cell?.value === null || cell?.value === undefined ? "—" : `${fmtNumber(cell.value, 2)}%`;
+                      return (
+                        <div
+                          key={k.id}
+                          className={cx(pn.hc, cls)}
+                          title={`${p.name} · ${k.full}: ${!cell ? "non misurato" : `${value}, soglia ${fmtNumber(limit)}% · ${cell.ok ? "rispettato" : "mancato"}`}`}
+                          role="cell"
+                        >
+                          {!cell ? "—" : `${cell.ok ? "" : "✕ "}${value}`}
+                        </div>
+                      );
+                    })}
                   </div>
                 ))}
-                {matrix.map((p) => [
-                  <div key={`${p.name}-n`} className={pn.hn} title={p.name} role="rowheader">
-                    {p.name}
-                  </div>,
-                  ...PBTN_QI_KPIS.map((k) => {
-                    const cell = p.cells.get(k.id);
-                    const cls = !cell ? pn.na : cell.ok ? pn.ok : pn.ko;
-                    return (
-                      <div key={`${p.name}-${k.id}`} className={cx(pn.hc, cls)} title={`${p.name} · ${k.full}`} role="cell">
-                        {!cell ? "—" : `${cell.ok ? "" : "✕ "}${fmtNumber(cell.value, 2)}`}
-                      </div>
-                    );
-                  }),
-                ])}
               </div>
             </div>
           )}
         </Card>
 
-        <div className={cx(pn.grid, pn.g2e)}>
+        <div className={cx(pn.grid, pn.g2)}>
+          <QiGuide />
           <Card id="pn-psp-da-seguire" title="I 5 PSP da seguire" sub="meno KPI rispettati">
             {worst.length === 0 ? (
               <Pending queries={[PBTN_SOURCES.qiWorst.query]} />

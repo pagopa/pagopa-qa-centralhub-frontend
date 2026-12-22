@@ -103,8 +103,16 @@ describe("pagoPA in numeri page", () => {
     render(<PagopaNumbersPage />);
     await userEvent.click(within(screen.getByRole("navigation", { name: "Sezioni" })).getByRole("button", { name: /Qualità PSP/ }));
     expect(screen.getByRole("table", { name: "Matrice PSP per KPI" })).toBeInTheDocument();
-    expect(screen.getByText("✕ 15,39")).toBeInTheDocument();
+    expect(screen.getByText("✕ 15,39%")).toBeInTheDocument();
     expect(screen.getByText("240 con almeno un KPI mancato")).toBeInTheDocument();
+    // the month of the job's detail, the SANP thresholds by area and the links to each KPI
+    expect(screen.getByText(/PSP che rispettano tutti gli 8 KPI · Ottobre/)).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Flussi di rendicontazione · soglia 1%" })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Livelli di servizio · soglia 2%" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Invio sendPaymentOutcome a token scaduto" })).toHaveAttribute(
+      "href",
+      expect.stringContaining("quality-improvement#invio-sendpaymentoutcome-a-token-scaduto-lspo"),
+    );
   });
 
   it("is guarded by its own permission", () => {

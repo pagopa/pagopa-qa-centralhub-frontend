@@ -16,6 +16,7 @@ import {
   seriesByMonth,
   shareRows,
   successRate,
+  latestByPrefix,
   quarterLabel,
 } from "./pagopa-numbers";
 import { PBTN_WIDGETS } from "@/config/pagopa-numbers";
@@ -161,6 +162,18 @@ describe("pagopa-numbers", () => {
     expect(findEnteRank(snap, t, "comune di firenze")).toBe(2);
     expect(findEnteRank(snap, t, "Altro ente")).toBeNull();
     expect(rowsByPrefix(snap, "dettaglio_kpi_per_psp_")).toEqual([{ psp_id: "P1" }]);
+    expect(latestByPrefix(snap, "dettaglio_kpi_per_psp_").month).toBe("ottobre");
+  });
+});
+
+describe("latestByPrefix", () => {
+  it("orders months by calendar, not alphabetically", () => {
+    const ds = (rows: Record<string, unknown>[]) => ({ rows, has_data: true });
+    const snap = {
+      datasets: { x_settembre: ds([{ m: 9 }]), x_ottobre: ds([{ m: 10 }]), x_agosto: ds([{ m: 8 }]) },
+    } as unknown as Parameters<typeof latestByPrefix>[0];
+    expect(latestByPrefix(snap, "x_")).toEqual({ rows: [{ m: 10 }], month: "ottobre" });
+    expect(latestByPrefix(snap, "y_")).toEqual({ rows: [], month: null });
   });
 });
 
