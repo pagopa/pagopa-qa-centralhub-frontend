@@ -524,16 +524,95 @@ export const PBTN_SOURCES = {
   },
 } as const;
 
-/** The 8 QI KPIs, by the kpi_id written by the job; `label` is the short name of the mockup. */
-export const PBTN_QI_KPIS: { id: string; label: string; full: string }[] = [
-  { id: "LFDR", label: "Late FdR", full: "Late FdR" },
-  { id: "NRFDR", label: "Missing FdR", full: "Not Reported / Not Received FdR" },
-  { id: "WPNFDR", label: "Wrong Payment Nr.", full: "Wrong Payment Number FdR" },
-  { id: "WAFDR", label: "Wrong Amount FdR", full: "Wrong Amount FdR" },
-  { id: "TPNP", label: "Time Notify Payment", full: "Time pspNotifyPayment" },
-  { id: "TNSPO", label: "Time Send Outcome", full: "Time Notify sendPaymentOutcome" },
-  { id: "LSPO", label: "Late Send Outcome", full: "Late sendPaymentOutcome" },
-  { id: "DASPO", label: "Diff. Activate / Outcome", full: "Difference Activate - sendPaymentOutcome" },
+/** Page of the SANP on Quality Improvement: definitions, thresholds and discount rules of the KPIs. */
+export const PBTN_QI_SANP_URL =
+  "https://developer.pagopa.it/pago-pa/guides/sanp/prestatore-di-servizi-di-pagamento/quality-improvement";
+
+export type PbtnQiGroup = "fdr" | "sla";
+
+/** The two monitoring areas of the SANP, with the monthly threshold of their KPIs (% of the month's payments). */
+export const PBTN_QI_GROUPS: Record<PbtnQiGroup, { label: string; threshold: number; text: string }> = {
+  fdr: {
+    label: "Flussi di rendicontazione",
+    threshold: 1,
+    text: "Come il PSP rendiconta agli enti creditori i pagamenti incassati.",
+  },
+  sla: {
+    label: "Livelli di servizio",
+    threshold: 2,
+    text: "Come il PSP rispetta tempi e regole dei metodi del Nodo durante il pagamento.",
+  },
+};
+
+/**
+ * The 8 QI KPIs, by the kpi_id written by the job. Names and definitions follow the SANP
+ * (PBTN_QI_SANP_URL, `anchor` is the section of each KPI); `label` is the short column header.
+ */
+export const PBTN_QI_KPIS: { id: string; group: PbtnQiGroup; label: string; full: string; text: string; anchor: string }[] = [
+  {
+    id: "LFDR",
+    group: "fdr",
+    label: "FdR in ritardo",
+    full: "Flussi di rendicontazione inviati in ritardo",
+    text: "Flusso inviato per la prima volta dopo D+2 (o sovrascritto dopo D+4), ma entro D+10.",
+    anchor: "flussi-di-rendicontazione-inviati-in-ritardo-lfdr",
+  },
+  {
+    id: "NRFDR",
+    group: "fdr",
+    label: "FdR non rendicontati",
+    full: "Flussi di rendicontazione non rendicontati",
+    text: "Flusso mai inviato o inviato oltre D+10, sovrascritto oltre D+10, o assente il giorno della valutazione (il 10 del mese dopo).",
+    anchor: "flussi-di-rendicontazione-non-rendicontati-nrfdr",
+  },
+  {
+    id: "WPNFDR",
+    group: "fdr",
+    label: "N. pagamenti errato",
+    full: "Flussi di rendicontazione con numero di pagamenti errato",
+    text: "Il flusso contiene più o meno pagamenti di quelli fatti nel giorno a cui si riferisce.",
+    anchor: "flussi-di-rendicontazione-con-numero-di-pagamenti-errato-wpnfdr",
+  },
+  {
+    id: "WAFDR",
+    group: "fdr",
+    label: "Importo errato",
+    full: "Flussi di rendicontazione con importo errato",
+    text: "Almeno un importo del flusso non coincide, al centesimo, con il pagamento registrato dal Nodo.",
+    anchor: "flussi-di-rendicontazione-con-importo-errato-wafdr",
+  },
+  {
+    id: "TPNP",
+    group: "sla",
+    label: "Risposta a pspNotifyPayment",
+    full: "Tempo massimo risposta a metodo pspNotifyPayment",
+    text: "Risposta alla pspNotifyPayment inviata oltre il tempo massimo previsto dalle specifiche.",
+    anchor: "tempo-massimo-risposta-a-metodo-pspnotifypayment-tpnp",
+  },
+  {
+    id: "TNSPO",
+    group: "sla",
+    label: "Invio dell’esito in ritardo",
+    full: "Tempo massimo invio sendPaymentOutcome a fronte di pspNotifyPayment",
+    text: "Esito (sendPaymentOutcome) inviato oltre il tempo massimo dopo una pspNotifyPayment andata a buon fine.",
+    anchor: "tempo-massimo-invio-sendpaymentoutcome-a-fronte-di-pspnotifypayment-tnspo",
+  },
+  {
+    id: "LSPO",
+    group: "sla",
+    label: "Esito a token scaduto",
+    full: "Invio sendPaymentOutcome a token scaduto",
+    text: "Esito inviato dopo la scadenza della sessione di pagamento: il Nodo risponde PPT_TOKEN_SCADUTO.",
+    anchor: "invio-sendpaymentoutcome-a-token-scaduto-lspo",
+  },
+  {
+    id: "DASPO",
+    group: "sla",
+    label: "Esito mai inviato",
+    full: "Nessun invio della sendPaymentOutcome",
+    text: "Pagamento attivato a cui non segue nessun esito, qualunque sia stato il risultato.",
+    anchor: "nessun-invio-della-sendpaymentoutcome-daspo",
+  },
 ];
 
 /** Billing quality light, on duplicate + incomplete %: green below `good`, amber below `warn` (mockup values). */

@@ -237,12 +237,35 @@ export function findEnteRank(
 }
 
 /** Rows of the first dataset whose id starts with `prefix` (ids that carry a month name). */
-export function rowsByPrefix(snapshot: PbtnSnapshot | undefined, prefix: string): Record<string, unknown>[] {
+const MONTH_NAMES = [
+  "gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno",
+  "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre",
+];
+
+/** Month named at the end of an id written by the job ("dettaglio_kpi_per_psp_ottobre" → 9), or -1. */
+function monthOfId(id: string): number {
+  return MONTH_NAMES.indexOf(id.split("_").at(-1)?.toLowerCase() ?? "");
+}
+
+/**
+ * Latest dataset whose id starts with `prefix`, with the month in its name ("ottobre"), if any.
+ * Ids ending with a month are ordered by month, not alphabetically ("settembre" < "ottobre").
+ */
+export function latestByPrefix(
+  snapshot: PbtnSnapshot | undefined,
+  prefix: string,
+): { rows: Record<string, unknown>[]; month: string | null } {
   const id = Object.keys(snapshot?.datasets ?? {})
     .filter((k) => k.startsWith(prefix))
-    .sort()
+    .sort((a, b) => monthOfId(a) - monthOfId(b) || a.localeCompare(b))
     .at(-1);
-  return id ? rowsOf(snapshot, id) : [];
+  if (!id) return { rows: [], month: null };
+  const m = monthOfId(id);
+  return { rows: rowsOf(snapshot, id), month: m >= 0 ? MONTH_NAMES[m] : null };
+}
+
+export function rowsByPrefix(snapshot: PbtnSnapshot | undefined, prefix: string): Record<string, unknown>[] {
+  return latestByPrefix(snapshot, prefix).rows;
 }
 
 export function formatValue(value: number | null, format: PbtnFormat): string {
