@@ -7,10 +7,11 @@ import PagopaNumbersPage from "./page";
 import { ApiError } from "@/lib/api";
 import type { PbtnSnapshot } from "@/types/pagopa-numbers";
 
-const hooks = vi.hoisted(() => ({ numbers: vi.fn(), refresh: vi.fn() }));
+const hooks = vi.hoisted(() => ({ numbers: vi.fn(), refresh: vi.fn(), year: vi.fn() }));
 
 vi.mock("@/hooks/usePagopaNumbers", () => ({
   usePagopaNumbers: hooks.numbers,
+  usePagopaNumbersYear: hooks.year,
   useRefreshPagopaNumbers: hooks.refresh,
 }));
 
@@ -59,10 +60,60 @@ const SNAPSHOT: PbtnSnapshot = {
   },
 };
 
+function billing(id: string, rows: Record<string, unknown>[]) {
+  return { query_data_id: id, domain: "fatturazione", sql: null, rows, has_data: true };
+}
+
+const CLUSTER_Q4 = {
+  periodo: "2026 Q4",
+  totale_anomalie: 201,
+  controvalore_eur: 7.14,
+  cluster_1_uguale: 2,
+  cluster_1_uguale_pct: 1.0,
+  cluster_2_4_uguale: 121,
+  cluster_2_4_uguale_pct: 60.2,
+  cluster_3: 0,
+};
+
+const BILLING_SNAPSHOT: PbtnSnapshot = {
+  ...SNAPSHOT,
+  domains: [
+    ...SNAPSHOT.domains,
+    { domain: "fatturazione", ok: true, stale: false, data_updated_at: "2026-12-21T22:21:46Z", error: null, year: 2026 },
+  ],
+  years: { fatturazione: [2026, 2025] },
+  datasets: {
+    ...SNAPSHOT.datasets,
+    transazioni_fatturabili: billing("transazioni_fatturabili", [{ n_transazioni_fatturabili: 113_734_889 }]),
+    trend_trimestrale: billing("trend_trimestrale", [
+      { periodo: "T4 2026", n_corrette: 113_734_789, n_doppie: 201, n_incomplete: 0, n_fatturabili: 113_734_889, controvalore_eur: 7.14 },
+    ]),
+    analisi_anomalie_cluster: billing("analisi_anomalie_cluster", [CLUSTER_Q4]),
+  },
+};
+
+const BILLING_2025: PbtnSnapshot = {
+  fetched_at: "2026-12-23T10:00:00Z",
+  domains: [
+    { domain: "fatturazione", ok: true, stale: false, data_updated_at: "2025-12-30T22:00:00Z", error: null, year: 2025 },
+  ],
+  years: { fatturazione: [2026, 2025] },
+  datasets: {
+    trend_trimestrale: billing("trend_trimestrale", [
+      { periodo: "T4 2025", n_corrette: 99_000_000, n_doppie: 50, n_incomplete: 1, n_fatturabili: 99_000_051, controvalore_eur: 3.06 },
+    ]),
+  },
+};
+
 describe("pagoPA in numeri page", () => {
   beforeEach(() => {
     hooks.numbers.mockReturnValue({ data: SNAPSHOT, isLoading: false, error: null });
     hooks.refresh.mockReturnValue({ mutate: vi.fn(), isPending: false, isError: false });
+    hooks.year.mockImplementation((_domain: string, year: number | null) => ({
+      data: year === null ? undefined : BILLING_2025,
+      isLoading: false,
+      isError: false,
+    }));
   });
 
   it("shows the gpd data in Posizioni debitorie", async () => {
@@ -141,9 +192,9 @@ describe("pagoPA in numeri page", () => {
     expect(within(inPeriod).getByRole("group", { name: "Periodo" })).toBeInTheDocument();
     expect(within(inPeriod).getByText("7,8 mld €")).toBeInTheDocument();
 
-    // a section with no period figures has no picker at all
+    // billing goes by year, not by period: no period picker there
     await userEvent.click(within(screen.getByRole("navigation", { name: "Sezioni" })).getByRole("button", { name: /Fatturazione/ }));
-    expect(screen.getByRole("region", { name: "Situazione ad oggi" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Anno di fatturazione" })).toBeInTheDocument();
     expect(screen.queryByRole("group", { name: "Periodo" })).not.toBeInTheDocument();
   });
 
@@ -175,5 +226,30 @@ describe("pagoPA in numeri page", () => {
     });
     render(<PagopaNumbersPage />);
     expect(screen.getByText(/ultima copia valida/)).toBeInTheDocument();
+  });
+
+  it("shows the latest billing year and goes back to an earlier one", async () => {
+    hooks.numbers.mockReturnValue({ data: BILLING_SNAPSHOT, isLoading: false, error: null });
+    render(<PagopaNumbersPage />);
+    await userEvent.click(within(screen.getByRole("navigation", { name: "Sezioni" })).getByRole("button", { name: "Fatturazione" }));
+
+    const years = screen.getByRole("group", { name: "Anno di fatturazione" });
+    expect(within(years).getByRole("button", { name: "2026" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("heading", { name: "Anno 2026" })).toBeInTheDocument();
+    expect(screen.getByText(/dati al 21\/12\/2026/)).toBeInTheDocument();
+    expect(hooks.year).toHaveBeenLastCalledWith("fatturazione", null);
+    // controvalore of the quarter in the trend table, clusters of the PQ-745 analysis
+    expect(screen.getAllByText("7,14 €").length).toBeGreaterThan(0);
+    expect(screen.getByText("Due ricevute")).toBeInTheDocument();
+    expect(screen.getByText("121")).toBeInTheDocument();
+
+    await userEvent.click(within(years).getByRole("button", { name: "2025" }));
+    expect(hooks.year).toHaveBeenLastCalledWith("fatturazione", 2025);
+    expect(screen.getByRole("heading", { name: "Anno 2025" })).toBeInTheDocument();
+    expect(screen.getAllByText(/Q4 2025/).length).toBeGreaterThan(0);
+    expect(screen.getByText("3,06 €")).toBeInTheDocument();
+    // the 2026 datasets are not mixed into 2025: its clusters are not there
+    expect(screen.queryByText("Due ricevute")).not.toBeInTheDocument();
+    expect(screen.getAllByText(/analisi_anomalie_cluster/).length).toBeGreaterThan(0);
   });
 });
