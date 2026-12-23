@@ -17,6 +17,8 @@ import {
   shareRows,
   successRate,
   latestByPrefix,
+  withDomainYear,
+  weekLabel,
   quarterLabel,
 } from "./pagopa-numbers";
 import { PBTN_WIDGETS } from "@/config/pagopa-numbers";
@@ -184,5 +186,64 @@ describe("quarterLabel", () => {
     expect(quarterLabel("2026T1")).toBe("2026Q1");
     expect(quarterLabel("Totale")).toBe("Totale");
     expect(quarterLabel("2026 Q2")).toBe("2026 Q2");
+  });
+});
+
+describe("month and year of the billing and QI files", () => {
+  const ds = (id: string, domain: string, rows: Record<string, unknown>[]) => ({
+    query_data_id: id,
+    domain,
+    sql: null,
+    rows,
+    has_data: true,
+  });
+
+  it("reads the month from the start column when the id does not name it", () => {
+    const snap = {
+      fetched_at: "",
+      domains: [],
+      datasets: {
+        dettaglio_kpi_per_psp_mese_meno_2: ds("dettaglio_kpi_per_psp_mese_meno_2", "psp_kpi", [
+          { kpi_id: "DASPO", start: "2026-10-01T00:00:00Z" },
+        ]),
+      },
+    } satisfies PbtnSnapshot;
+    expect(latestByPrefix(snap, "dettaglio_kpi_per_psp_", "start").month).toBe("ottobre");
+    expect(latestByPrefix(snap, "dettaglio_kpi_per_psp_").month).toBeNull();
+  });
+
+  it("replaces one domain with another year of it", () => {
+    const snap = {
+      fetched_at: "",
+      domains: [
+        { domain: "gpd", ok: true, stale: false, data_updated_at: null, error: null },
+        { domain: "fatturazione", ok: true, stale: false, data_updated_at: null, error: null, year: 2026 },
+      ],
+      datasets: {
+        totale_posizioni_debitorie_aperte: ds("totale_posizioni_debitorie_aperte", "gpd", [{ n: 1 }]),
+        trend_trimestrale: ds("trend_trimestrale", "fatturazione", [{ periodo: "T4 2026" }]),
+        analisi_anomalie_cluster: ds("analisi_anomalie_cluster", "fatturazione", [{ periodo: "2026 Q4" }]),
+      },
+    } satisfies PbtnSnapshot;
+    const year = {
+      fetched_at: "",
+      domains: [{ domain: "fatturazione", ok: true, stale: false, data_updated_at: null, error: null, year: 2025 }],
+      datasets: { trend_trimestrale: ds("trend_trimestrale", "fatturazione", [{ periodo: "T4 2025" }]) },
+    } satisfies PbtnSnapshot;
+
+    const merged = withDomainYear(snap, "fatturazione", year);
+    expect(merged?.datasets.trend_trimestrale.rows).toEqual([{ periodo: "T4 2025" }]);
+    expect(merged?.datasets.analisi_anomalie_cluster).toBeUndefined();
+    expect(merged?.datasets.totale_posizioni_debitorie_aperte.rows).toEqual([{ n: 1 }]);
+    expect(merged?.domains.find((d) => d.domain === "fatturazione")?.year).toBe(2025);
+    expect(withDomainYear(snap, "fatturazione", undefined)).toBeUndefined();
+  });
+});
+
+describe("weekLabel", () => {
+  it("shows the Monday of the week as day and short month", () => {
+    expect(weekLabel("2026-12-21")).toBe("21 dic");
+    expect(weekLabel("2027-01-04")).toBe("4 gen");
+    expect(weekLabel("settimana 1")).toBe("settimana 1");
   });
 });

@@ -254,14 +254,22 @@ function monthOfId(id: string): number {
 export function latestByPrefix(
   snapshot: PbtnSnapshot | undefined,
   prefix: string,
+  /** Column with the start of the month (ISO date), read when the id does not name the month. */
+  startColumn?: string,
 ): { rows: Record<string, unknown>[]; month: string | null } {
   const id = Object.keys(snapshot?.datasets ?? {})
     .filter((k) => k.startsWith(prefix))
     .sort((a, b) => monthOfId(a) - monthOfId(b) || a.localeCompare(b))
     .at(-1);
   if (!id) return { rows: [], month: null };
-  const m = monthOfId(id);
-  return { rows: rowsOf(snapshot, id), month: m >= 0 ? MONTH_NAMES[m] : null };
+  const rows = rowsOf(snapshot, id);
+  let m = monthOfId(id);
+  if (m < 0 && startColumn) {
+    const start = rows.find((r) => typeof r[startColumn] === "string")?.[startColumn];
+    const date = typeof start === "string" ? new Date(start) : null;
+    if (date && !Number.isNaN(date.getTime())) m = date.getUTCMonth();
+  }
+  return { rows, month: m >= 0 ? MONTH_NAMES[m] : null };
 }
 
 export function rowsByPrefix(snapshot: PbtnSnapshot | undefined, prefix: string): Record<string, unknown>[] {
@@ -286,4 +294,30 @@ export function formatValue(value: number | null, format: PbtnFormat): string {
 /** Quarter label of the job ("2026 T3", "T3-2026", "2026T3") written with Q, as the business says it ("2026 Q3"). */
 export function quarterLabel(label: string): string {
   return label.replace(/(^|[^A-Za-z])T([1-4])(?!\d)/g, "$1Q$2");
+}
+
+/**
+ * The snapshot with one domain replaced by another year of it: the datasets of that domain are
+ * dropped and those of `year` added, so a query missing in that year shows as missing.
+ */
+export function withDomainYear(
+  snapshot: PbtnSnapshot | undefined,
+  domain: string,
+  year: PbtnSnapshot | undefined,
+): PbtnSnapshot | undefined {
+  if (!snapshot || !year) return undefined;
+  const datasets = Object.fromEntries(Object.entries(snapshot.datasets).filter(([, d]) => d.domain !== domain));
+  return {
+    ...snapshot,
+    domains: [...snapshot.domains.filter((d) => d.domain !== domain), ...year.domains],
+    datasets: { ...datasets, ...year.datasets },
+  };
+}
+
+/** Monday of a week written by the job ("2026-12-21") as "21 dic"; anything else as it is. */
+export function weekLabel(value: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
+  if (!match) return value;
+  const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
+  return new Intl.DateTimeFormat("it-IT", { day: "numeric", month: "short", timeZone: "UTC" }).format(date);
 }

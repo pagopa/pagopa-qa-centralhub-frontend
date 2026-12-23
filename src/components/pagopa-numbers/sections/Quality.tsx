@@ -23,7 +23,7 @@ import {
   toNumber,
   quarterLabel,
 } from "@/lib/pagopa-numbers";
-import { Card, KpiCard, Legend, PageHeader, Pending, Pill, StackChart, TodayBand, cx, pn } from "../ui";
+import { Band, Card, KpiCard, Legend, PageHeader, Pending, Pill, StackChart, TodayBand, cx, pn } from "../ui";
 import type { SectionProps } from "./Transactions";
 
 function billingTone(pct: number | null): "good" | "warn" | "bad" | "neutral" {
@@ -87,7 +87,124 @@ function BillingExplainer() {
   );
 }
 
-export function Fatturazione({ data, period, asOf }: SectionProps) {
+/** Year of the billing data, chosen in the band header; the latest one by default. */
+interface BillingYearProps {
+  year: number | null;
+  yearPicker: ReactNode;
+  yearLoading: boolean;
+  yearError: boolean;
+}
+
+const fmtCents = (v: number | null) => (v === null ? "—" : `${fmtNumber(v, 2)} €`);
+
+/** Anomalies of each quarter by cluster of the PQ-745 analysis, with same / different amount. */
+function ClusterCard({ data }: { data: SectionProps["data"] }) {
+  const src = PBTN_SOURCES.fatCluster;
+  const rows = rowsOf(data, src.query);
+  const quarters = rows.map((r) => quarterLabel(String(r[src.label] ?? "—")));
+  const lines = src.clusters.flatMap((c) =>
+    c.split
+      ? [
+          { key: `${c.key}_uguale`, code: c.code, label: c.label, note: "importo uguale", first: true },
+          { key: `${c.key}_diff`, code: "", label: "", note: "importo diverso", first: false },
+        ]
+      : [{ key: c.key, code: c.code, label: c.label, note: "", first: true }],
+  );
+  const cell = (r: Record<string, unknown>, key: string) => {
+    const n = toNumber(r[key]);
+    const pct = toNumber(r[`${key}_pct`]);
+    if (!n) return <span className={pn.sub}>0</span>;
+    return (
+      <>
+        {fmtNumber(n)} <span className={pn.sub}>{fmtNumber(pct, 1)}%</span>
+      </>
+    );
+  };
+  return (
+    <Card id="pn-anomalie-cluster" title="Anomalie per tipo" sub="cluster dell’analisi PQ-745 · numero e quota sulle anomalie del trimestre">
+      {rows.length === 0 ? (
+        <Pending queries={[src.query]} />
+      ) : (
+        <>
+          <div className={pn.tblWrap}>
+            <table>
+              <thead>
+                <tr>
+                  <th>Cluster</th>
+                  <th>Importo</th>
+                  {quarters.map((q) => (
+                    <th key={q} className={pn.n}>
+                      {q}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {lines.map((l) => (
+                  <tr key={l.key}>
+                    <td>
+                      {l.first && (
+                        <>
+                          <span className={pn.code}>{l.code}</span> {l.label}
+                        </>
+                      )}
+                    </td>
+                    <td className={pn.sub}>{l.note || "—"}</td>
+                    {rows.map((r, i) => (
+                      <td key={quarters[i]} className={pn.n}>
+                        {cell(r, l.key)}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+                <tr>
+                  <td>
+                    <b>Totale anomalie</b>
+                  </td>
+                  <td />
+                  {rows.map((r, i) => (
+                    <td key={quarters[i]} className={pn.n}>
+                      <b>{fmtNumber(toNumber(r[src.total]))}</b>
+                    </td>
+                  ))}
+                </tr>
+                <tr>
+                  <td>Controvalore esposto</td>
+                  <td />
+                  {rows.map((r, i) => (
+                    <td key={quarters[i]} className={pn.n}>
+                      {fmtCents(toNumber(r[src.amount]))}
+                    </td>
+                  ))}
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p className={pn.footNote}>
+            Il cluster 1 raccoglie lo stesso avviso più volte nello stesso trimestre; i cluster 2 lo stesso avviso in trimestri diversi,
+            distinti per sorgente (ricevuta o flusso di rendicontazione); il cluster 3 le transazioni senza IUV. Il controvalore esposto è
+            il caso peggiore: quanto si fatturerebbe in più se tutti i record dubbi andassero esclusi.{" "}
+            <a href={PQ745_URL} target="_blank" rel="noreferrer">
+              Definizioni su Confluence
+            </a>
+          </p>
+        </>
+      )}
+    </Card>
+  );
+}
+
+export function Fatturazione({
+  data,
+  period,
+  asOf,
+  year,
+  yearPicker,
+  yearLoading,
+  yearError,
+}: SectionProps & BillingYearProps) {
+  const yearStatus = data?.domains.find((d) => d.domain === "fatturazione");
+  const yearMissing = Boolean(yearStatus && !yearStatus.ok && yearStatus.missing);
   const fatturabili = kpiValue(data, W.fatFatturabili, period);
   const controvalore = kpiValue(data, W.fatControvalore, period);
   const dup = kpiValue(data, W.fatDuplicate, period);
@@ -125,7 +242,28 @@ export function Fatturazione({ data, period, asOf }: SectionProps) {
         duplicati e incompleti, con il loro controvalore.
       </PageHeader>
 
-      <TodayBand asOf={asOf}>
+      <Band
+        id="pn-fatturazione-anno"
+        title={year !== null ? `Anno ${year}` : "Anno di fatturazione"}
+        sub={yearLoading ? "caricamento…" : asOf}
+        right={yearPicker}
+      >
+        {yearError && (
+          <div className={cx(pn.banner, pn.warn)}>
+            <div>
+              <b>Impossibile leggere il {year}</b>
+              <span>Riprova più tardi.</span>
+            </div>
+          </div>
+        )}
+        {yearMissing && (
+          <div className={pn.banner}>
+            <div>
+              <b>Nessun dato per il {year}</b>
+              <span>Il job non ha scritto il file di fatturazione di quest’anno.</span>
+            </div>
+          </div>
+        )}
         <div className={cx(pn.grid, pn.gKpi)}>
           <KpiCard id={W.fatFatturabili.sectionId} label={`Transazioni fatturabili · ${lastQuarter}`} value={fmtCount(fatturabili)} pending={fatturabili === null} />
           <KpiCard id={W.fatControvalore.sectionId} label="Controvalore" value={fmtEuro(controvalore)} pending={controvalore === null} foot={<span>transazioni fatturabili</span>} />
@@ -180,6 +318,7 @@ export function Fatturazione({ data, period, asOf }: SectionProps) {
                             {sr.label}
                           </th>
                         ))}
+                        <th className={pn.n}>Controvalore esposto</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -191,6 +330,7 @@ export function Fatturazione({ data, period, asOf }: SectionProps) {
                               {fmtNumber(toNumber(r[sr.column]))}
                             </td>
                           ))}
+                          <td className={pn.n}>{fmtCents(toNumber(r[trendSrc.amount]))}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -231,6 +371,8 @@ export function Fatturazione({ data, period, asOf }: SectionProps) {
           </Card>
         </div>
 
+        <ClusterCard data={data} />
+
         <Card id="pn-anomalie-psp" title="Anomalie per PSP" sub={`${lastQuarter} · i ${perPsp.rows} con più anomalie`}>
           {pspRows.length === 0 ? (
             <Pending queries={[perPsp.query]} />
@@ -263,7 +405,7 @@ export function Fatturazione({ data, period, asOf }: SectionProps) {
             </div>
           )}
         </Card>
-      </TodayBand>
+      </Band>
     </>
   );
 }
@@ -341,7 +483,7 @@ export function QualitaPsp({ data, period, asOf }: SectionProps) {
   const total = scalar(data, PBTN_SOURCES.pspOkTotal.query, PBTN_SOURCES.pspOkTotal.column);
   const m = PBTN_SOURCES.qiMatrix;
   const mc = m.columns;
-  const { rows: raw, month } = latestByPrefix(data, m.queryPrefix);
+  const { rows: raw, month } = latestByPrefix(data, m.queryPrefix, m.monthStart);
 
   // long rows (psp, kpi, value, outcome) → one row per PSP
   const byPsp = new Map<string, { name: string; cells: Map<string, { value: number | null; ok: boolean }> }>();

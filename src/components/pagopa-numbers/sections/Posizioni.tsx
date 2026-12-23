@@ -16,6 +16,7 @@ import {
   toNumber,
   seriesByMonth,
   shareRows,
+  weekLabel,
 } from "@/lib/pagopa-numbers";
 import type { PbtnSnapshot } from "@/types/pagopa-numbers";
 import {
@@ -107,13 +108,13 @@ export function Posizioni({ data, period, periodLabel, periodPicker, asOf }: Sec
         </div>
 
         <div className={cx(pn.grid, pn.g2e)}>
-          <Card id={W.posCalendario.sectionId} title="Calendario delle scadenze" sub="prossime 8 settimane, milioni di posizioni">
+          <Card id={W.posCalendario.sectionId} title="Calendario delle scadenze" sub="prossime 8 settimane, dal lunedì · milioni di posizioni">
             {calendario.length === 0 ? (
               <Pending queries={[W.posCalendario.query]} height={220} />
             ) : (
               <StackChart
                 label="Posizioni in scadenza per settimana"
-                labels={calendario.map((r) => r.label)}
+                labels={calendario.map((r) => weekLabel(r.label))}
                 series={[{ name: "In scadenza", color: "var(--s2)", values: calendario.map((r) => r.value / 1e6) }]}
                 fmtV={(v) => `${fmtNumber(v, 1)} mln`}
                 h={220}

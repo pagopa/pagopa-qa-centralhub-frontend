@@ -237,12 +237,12 @@ export const PBTN_WIDGETS = {
     columns: { label: "sistema", count: "posizioni", share: "percentuale" },
   },
   posCalendario: {
-    // Columns to be confirmed: the job still writes this query empty.
     sectionId: "pn-calendario-scadenze",
     title: "Calendario delle scadenze",
     query: "calendario_posizioni_debitorie_scadenza_8_settimane",
     periodic: false,
-    columns: { label: "settimana", value: "posizioni" },
+    // one row per week, labelled by its Monday ("2026-12-21")
+    columns: { label: "lunedi_settimana", value: "posizioni" },
     format: "count",
   },
   posFlussi: {
@@ -490,10 +490,32 @@ export const PBTN_SOURCES = {
     query: "trend_trimestrale",
     label: "periodo",
     total: "n_fatturabili",
+    /** Worst-case value of the duplicate and incomplete records of the quarter, in euro. */
+    amount: "controvalore_eur",
     series: [
       { key: "corrette", label: "Corrette", column: "n_corrette" },
       { key: "duplicate", label: "Duplicate", column: "n_doppie" },
       { key: "incomplete", label: "Incomplete", column: "n_incomplete" },
+    ],
+  },
+  /**
+   * Anomalies of each quarter split by cluster, as defined in the PQ-745 analysis. Every cluster
+   * but the third has two columns, `{key}_uguale` and `{key}_diff` (same or different amount),
+   * each with its `_pct` share of the quarter's anomalies.
+   */
+  fatCluster: {
+    query: "analisi_anomalie_cluster",
+    label: "periodo",
+    total: "totale_anomalie",
+    amount: "controvalore_eur",
+    clusters: [
+      { key: "cluster_1", code: "1", label: "Duplicate nello stesso trimestre", split: true },
+      { key: "cluster_2_1", code: "2.1", label: "Ricevuta in un trimestre precedente al flusso", split: true },
+      { key: "cluster_2_2", code: "2.2", label: "Ricevuta in un trimestre successivo al flusso (resync)", split: true },
+      { key: "cluster_2_3", code: "2.3", label: "Due flussi di rendicontazione", split: true },
+      { key: "cluster_2_4", code: "2.4", label: "Due ricevute", split: true },
+      { key: "cluster_2_5", code: "2.5", label: "Sorgenti non previste", split: true },
+      { key: "cluster_3", code: "3", label: "Senza IUV", split: false },
     ],
   },
   fatPerPsp: {
@@ -515,6 +537,8 @@ export const PBTN_SOURCES = {
   qiMatrix: {
     queryPrefix: "dettaglio_kpi_per_psp_",
     columns: { key: "psp_id", name: "psp_company_name", kpi: "kpi_id", value: "perc_kpi", outcome: "kpi_outcome" },
+    /** Start of the evaluated month, used when the id does not name it ("..._mese_meno_2"). */
+    monthStart: "start",
     okValue: "OK",
     rows: 15,
   },
